@@ -1,0 +1,7 @@
+# Development override: publishes the database port on localhost only,
+# so the app running on the host can connect. Never use this on the server.
+
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"

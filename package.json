@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:up": "docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db",
+    "db:down": "docker compose -f compose.yaml -f compose.dev.yaml down"
   },
   "dependencies": {
     "next": "16.4.3",
