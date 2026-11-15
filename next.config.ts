@@ -1,9 +1,14 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    serverActions: {
+      // Photos are limited to 8 MB, plus room for multipart overhead
+      bodySizeLimit: "9mb",
+    },
+  },
   turbopack: {
     rules: {
       "*.css": {
