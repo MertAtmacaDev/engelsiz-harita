@@ -1,14 +1,23 @@
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { MapLoading, ObstacleMapView } from "@/components/map/obstacle-map-view";
+import { listMapObstacles } from "@/lib/obstacles";
+
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-4 py-16">
-      <h1 className="text-3xl font-semibold tracking-tight">Engelsiz Harita</h1>
-      <p className="text-lg leading-8 text-zinc-700 dark:text-zinc-300">
-        Kaldırımdaki engelleri fotoğraf ve konumla haritada işaretleyin,
-        topluluk doğrulasın, belediyeye hazır şikâyet metni oluşturun.
-      </p>
-      <p className="text-base text-zinc-700 dark:text-zinc-300">
-        Harita çok yakında burada olacak.
-      </p>
+    // The map fills the screen below the 3.5rem header
+    <main className="relative h-[calc(100dvh-3.5rem)] min-h-96">
+      <h1 className="sr-only">Engelsiz Harita: kaldırımdaki engellerin haritası</h1>
+      <Suspense fallback={<MapLoading />}>
+        <ObstacleMapSection />
+      </Suspense>
     </main>
   );
+}
+
+async function ObstacleMapSection() {
+  // Obstacles change all the time, so they are read on every request
+  await connection();
+  const obstacles = await listMapObstacles();
+  return <ObstacleMapView obstacles={obstacles} />;
 }

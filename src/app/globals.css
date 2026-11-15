@@ -1,8 +1,10 @@
 @import "tailwindcss";
 
+/* Light theme only for now: the OSM tiles are light, a dark frame around them looked broken */
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #18181b;
+  color-scheme: light;
 }
 
 @theme inline {
@@ -11,14 +13,106 @@
   --font-sans: var(--font-geist-sans);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+/* Hide the scrollbar of the horizontally scrolling filter row, it stays scrollable */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Map markers: a white disc with the type symbol and a ring in the type color.
+   Every type has its own symbol, color is only a secondary cue. */
+.obstacle-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--marker-color);
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.obstacle-marker--faded {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+.location-pin {
+  display: block;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
+}
+
+/* Calmer base map so the markers stand out */
+.leaflet-tile-pane {
+  filter: saturate(0.6) brightness(1.03);
+}
+
+.leaflet-container {
+  font: inherit;
+  background: #f4f4f5;
+}
+
+.leaflet-container :focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.leaflet-bar {
+  border: none !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15) !important;
+}
+
+.leaflet-bar a {
+  width: 40px !important;
+  height: 40px !important;
+  line-height: 40px !important;
+  color: #18181b !important;
+}
+
+/* On phones the map is zoomed with two fingers, the buttons would sit under the report button */
+.leaflet-control-zoom {
+  @variant max-sm {
+    display: none;
+  }
+}
+
+.leaflet-popup-content-wrapper {
+  padding: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+.leaflet-popup-content {
+  width: 260px !important;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.leaflet-popup-content p {
+  margin: 0;
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.9);
+  color: #18181b;
+  font: 24px/44px sans-serif;
 }

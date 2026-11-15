@@ -1,0 +1,99 @@
+import { and, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { districts, obstacles } from "@/db/schema";
+import type { LngLat } from "@/db/schema/postgis";
+import { isFaded } from "./obstacle-rules";
+import type { ObstacleType } from "./obstacle-types";
+
+// Points in a small gap between simplified neighbouring boundaries go to the nearest district (about 100 m)
+const NEAREST_DISTRICT_MAX_DEGREES = 0.001;
+const MAP_OBSTACLE_LIMIT = 2000;
+
+export type MapObstacle = {
+  id: string;
+  type: ObstacleType;
+  lng: number;
+  lat: number;
+  note: string | null;
+  photoPath: string | null;
+  district: string;
+  province: string;
+  createdAt: string;
+  isFaded: boolean;
+};
+
+export async function findDistrictId({ lng, lat }: LngLat): Promise<number | null> {
+  const point = sql`ST_SetSRID(ST_MakePoint(${lng}::float8, ${lat}::float8), 4326)`;
+
+  const [covering] = await db
+    .select({ id: districts.id })
+    .from(districts)
+    .where(sql`ST_Covers(${districts.boundary}, ${point})`)
+    .limit(1);
+  if (covering) return covering.id;
+
+  const [nearest] = await db
+    .select({ id: districts.id })
+    .from(districts)
+    .where(sql`ST_DWithin(${districts.boundary}, ${point}, ${NEAREST_DISTRICT_MAX_DEGREES})`)
+    .orderBy(sql`${districts.boundary} <-> ${point}`)
+    .limit(1);
+  return nearest?.id ?? null;
+}
+
+export async function countReportsInLastHour(userId: string): Promise<number> {
+  const [row] = await db
+    .select({ value: count() })
+    .from(obstacles)
+    .where(
+      and(
+        eq(obstacles.createdBy, userId),
+        gt(obstacles.createdAt, sql`now() - interval '1 hour'`),
+      ),
+    );
+  return row.value;
+}
+
+export async function listMapObstacles(): Promise<MapObstacle[]> {
+  const rows = await db
+    .select({
+      id: obstacles.id,
+      type: obstacles.type,
+      location: obstacles.location,
+      note: obstacles.note,
+      photoPath: obstacles.photoPath,
+      expiresAt: obstacles.expiresAt,
+      createdAt: obstacles.createdAt,
+      district: districts.name,
+      province: districts.province,
+    })
+    .from(obstacles)
+    .innerJoin(districts, eq(obstacles.districtId, districts.id))
+    .where(
+      and(
+        eq(obstacles.status, "active"),
+        eq(obstacles.isHidden, false),
+        or(isNull(obstacles.expiresAt), gt(obstacles.expiresAt, sql`now()`)),
+      ),
+    )
+    .orderBy(desc(obstacles.createdAt))
+    .limit(MAP_OBSTACLE_LIMIT);
+
+  const now = new Date();
+  return rows.map(({ location, expiresAt, createdAt, ...rest }) => ({
+    ...rest,
+    lng: location.lng,
+    lat: location.lat,
+    createdAt: createdAt.toISOString(),
+    isFaded: isFaded(expiresAt, now),
+  }));
+}
+
+export async function isPhotoPublic(photoPath: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: obstacles.id })
+    .from(obstacles)
+    .where(and(eq(obstacles.photoPath, photoPath), eq(obstacles.isHidden, false)))
+    .limit(1);
+  return Boolean(row);
+}
