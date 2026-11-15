@@ -10,7 +10,8 @@
     "db:up": "docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db",
     "db:down": "docker compose -f compose.yaml -f compose.dev.yaml down",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "db:seed-districts": "node --env-file=.env --no-warnings scripts/seed-districts.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.14",
