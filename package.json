@@ -14,15 +14,15 @@
     "db:seed-districts": "node --env-file=.env --no-warnings scripts/seed-districts.ts"
   },
   "dependencies": {
-    "better-auth": "^1.7.14",
+    "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
     "leaflet": "^1.9.4",
-    "next": "16.4.3",
-    "postgres": "^3.4.9",
+    "next": "16.4.6",
+    "postgres": "^3.4.12",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-leaflet": "^5.0.0",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -33,7 +33,7 @@
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
