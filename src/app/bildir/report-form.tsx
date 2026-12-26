@@ -1,12 +1,15 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { textLinkClass } from "@/components/legal-page";
 import type { LngLat } from "@/db/schema/postgis";
 import { MAX_NOTE_LENGTH } from "@/lib/obstacle-rules";
 import { OBSTACLE_TYPE_CODES, OBSTACLE_TYPES } from "@/lib/obstacle-types";
 import { ACCEPTED_PHOTO_TYPES, PHOTO_REQUIRED, photoProblem } from "@/lib/photo-rules";
+import { PRIVACY_NOTICE_PATH, PRIVACY_POLICY_PATH } from "@/lib/privacy";
 import { checkReport, type CheckState, reportObstacle, type ReportState } from "./actions";
 import { DuplicateDialog } from "./duplicate-dialog";
 
@@ -60,7 +63,7 @@ async function submitReport(_previous: FormState, { formData, answer }: Submissi
   try {
     if (answer !== "new") {
       const place = new FormData();
-      for (const name of ["type", "lat", "lng"]) place.set(name, formData.get(name) ?? "");
+      for (const name of ["type", "lat", "lng", "privacy"]) place.set(name, formData.get(name) ?? "");
       const check = await checkReport(place);
       if (check.status !== "clear") return check;
     }
@@ -75,7 +78,8 @@ async function submitReport(_previous: FormState, { formData, answer }: Submissi
 
 // Next.js hides this page instead of unmounting it when the user leaves (cacheComponents).
 // An unfinished report is kept, but after a finished one the next visit starts with an empty form.
-export function ReportForm() {
+export function ReportForm({ privacyAccepted }: { privacyAccepted: boolean }) {
+  const [askPrivacy, setAskPrivacy] = useState(!privacyAccepted);
   const [formKey, setFormKey] = useState(0);
   const finished = useRef(false);
 
@@ -84,6 +88,8 @@ export function ReportForm() {
       if (!finished.current) return;
       finished.current = false;
       setFormKey((key) => key + 1);
+      // A finished report means the server has saved the answer
+      setAskPrivacy(false);
     },
     [],
   );
@@ -92,10 +98,10 @@ export function ReportForm() {
     finished.current = true;
   }, []);
 
-  return <ReportFormFields key={formKey} onFinished={handleFinished} />;
+  return <ReportFormFields key={formKey} askPrivacy={askPrivacy} onFinished={handleFinished} />;
 }
 
-function ReportFormFields({ onFinished }: { onFinished: () => void }) {
+function ReportFormFields({ askPrivacy, onFinished }: { askPrivacy: boolean; onFinished: () => void }) {
   const router = useRouter();
   const [state, submit] = useActionState(submitReport, initialState);
   const [pending, startTransition] = useTransition();
@@ -318,6 +324,8 @@ function ReportFormFields({ onFinished }: { onFinished: () => void }) {
           />
         </section>
 
+        {askPrivacy && <PrivacyCheckbox />}
+
         {state.status === "error" && (
           <p
             ref={errorRef}
@@ -352,6 +360,36 @@ function ReportFormFields({ onFinished }: { onFinished: () => void }) {
         />
       )}
     </>
+  );
+}
+
+// Asked once, with the first report. The texts open in a new tab so the form stays as it is.
+function PrivacyCheckbox() {
+  return (
+    <section className={cardClass}>
+      <div className="flex gap-3">
+        <input
+          id="privacy"
+          type="checkbox"
+          name="privacy"
+          required
+          className="mt-0.5 size-6 shrink-0 accent-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+        />
+        <div>
+          <label htmlFor="privacy" className="block min-h-11 cursor-pointer font-medium text-zinc-900">
+            Aydınlatma metnini ve gizlilik politikasını okudum.
+          </label>
+          <p className="flex flex-wrap gap-x-5 text-sm">
+            <Link href={PRIVACY_NOTICE_PATH} target="_blank" className={`inline-flex min-h-11 items-center ${textLinkClass}`}>
+              Aydınlatma metni<span className="sr-only"> (yeni sekmede açılır)</span>
+            </Link>
+            <Link href={PRIVACY_POLICY_PATH} target="_blank" className={`inline-flex min-h-11 items-center ${textLinkClass}`}>
+              Gizlilik politikası<span className="sr-only"> (yeni sekmede açılır)</span>
+            </Link>
+          </p>
+        </div>
+      </div>
+    </section>
   );
 }
 

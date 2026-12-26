@@ -1,9 +1,10 @@
 "use server";
 
+import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { db } from "@/db";
-import { obstacles } from "@/db/schema";
+import { obstacles, users } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { confirmStillThere, type ConfirmResult } from "@/lib/confirmations";
 import { MAX_NOTE_LENGTH, MAX_REPORTS_PER_HOUR, temporaryExpiresAt } from "@/lib/obstacle-rules";
@@ -11,9 +12,11 @@ import { OBSTACLE_TYPE_CODES, OBSTACLE_TYPES } from "@/lib/obstacle-types";
 import { countReportsInLastHour, type DuplicateObstacle, findDistrictId, findDuplicates } from "@/lib/obstacles";
 import { PHOTO_REQUIRED, photoProblem } from "@/lib/photo-rules";
 import { PhotoError, savePhoto } from "@/lib/photos";
+import { isPrivacyAccepted } from "@/lib/privacy";
 
 const LOCATION_ERROR = "Konum alınamadı. Pini haritada engelin yerine taşıyın.";
 const SIGN_IN_ERROR = "Engel bildirmek için giriş yapmalısınız.";
+const PRIVACY_ERROR = "Devam etmek için aydınlatma metnini ve gizlilik politikasını okuduğunuzu işaretleyin.";
 
 const coordinate = (min: number, max: number) =>
   z
@@ -27,6 +30,11 @@ const placeSchema = z.object({
   type: z.enum(OBSTACLE_TYPE_CODES, { error: "Engel türünü seçin." }),
   lat: coordinate(-90, 90),
   lng: coordinate(-180, 180),
+  // The checkbox is only on the form until the user has ticked it once
+  privacy: z
+    .string()
+    .nullable()
+    .transform((value) => value === "on"),
 });
 
 const detailsSchema = z.object({
@@ -52,25 +60,31 @@ function failure(message: string): ErrorState {
   return { status: "error", message };
 }
 
-async function currentUserId(): Promise<string | null> {
+async function currentUser() {
   const session = await auth.api.getSession({ headers: await headers() });
-  return session?.user.id ?? null;
+  return session?.user ?? null;
 }
 
 // Everything that can be decided without the photo. Both steps below run it.
 async function checkPlace(formData: FormData) {
-  const userId = await currentUserId();
-  if (!userId) return failure(SIGN_IN_ERROR);
+  const user = await currentUser();
+  if (!user) return failure(SIGN_IN_ERROR);
 
   const parsed = placeSchema.safeParse({
     type: formData.get("type"),
     lat: formData.get("lat"),
     lng: formData.get("lng"),
+    privacy: formData.get("privacy"),
   });
   if (!parsed.success) return failure(parsed.error.issues[0].message);
-  const { type, lat, lng } = parsed.data;
+  const { type, lat, lng, privacy } = parsed.data;
 
-  if ((await countReportsInLastHour(userId)) >= MAX_REPORTS_PER_HOUR) {
+  if (!isPrivacyAccepted(user.privacyAcceptedAt)) {
+    if (!privacy) return failure(PRIVACY_ERROR);
+    await db.update(users).set({ privacyAcceptedAt: new Date() }).where(eq(users.id, user.id));
+  }
+
+  if ((await countReportsInLastHour(user.id)) >= MAX_REPORTS_PER_HOUR) {
     return failure(
       `Bir saatte en fazla ${MAX_REPORTS_PER_HOUR} bildirim yapabilirsiniz. Lütfen biraz sonra tekrar deneyin.`,
     );
@@ -79,7 +93,7 @@ async function checkPlace(formData: FormData) {
   const districtId = await findDistrictId({ lng, lat });
   if (!districtId) return failure("Bu bölge henüz desteklenmiyor.");
 
-  return { status: "ok" as const, userId, type, location: { lng, lat }, districtId };
+  return { status: "ok" as const, userId: user.id, type, location: { lng, lat }, districtId };
 }
 
 // First step, sent without the photo so a duplicate is found before a large upload
@@ -130,11 +144,11 @@ export async function reportObstacle(formData: FormData): Promise<ReportState> {
 }
 
 export async function confirmObstacle(obstacleId: string): Promise<ConfirmState> {
-  const userId = await currentUserId();
-  if (!userId) return { status: "signed_out" };
+  const user = await currentUser();
+  if (!user) return { status: "signed_out" };
 
   const parsed = z.uuid().safeParse(obstacleId);
   if (!parsed.success) return { status: "not_on_map" };
 
-  return { status: await confirmStillThere(parsed.data, userId) };
+  return { status: await confirmStillThere(parsed.data, user.id) };
 }

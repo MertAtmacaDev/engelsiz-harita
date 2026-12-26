@@ -29,6 +29,13 @@
       "when": 1798310956325,
       "tag": "0003_fix_district_data",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798312888369,
+      "tag": "0004_user_privacy_accepted",
+      "breakpoints": true
     }
   ]
 }

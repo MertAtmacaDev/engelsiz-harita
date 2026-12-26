@@ -15,6 +15,8 @@ export const users = pgTable("users", {
   role: text("role", { enum: ["user", "admin"] })
     .default("user")
     .notNull(),
+  // When the user last confirmed reading the privacy texts
+  privacyAcceptedAt: timestamp("privacy_accepted_at", { withTimezone: true }),
 });
 
 export const sessions = pgTable(

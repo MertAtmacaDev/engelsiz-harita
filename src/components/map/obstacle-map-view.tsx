@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import type { MapObstacle } from "@/lib/obstacles";
+import { PRIVACY_POLICY_PATH } from "@/lib/privacy";
 import { OBSTACLE_TYPE_CODES, OBSTACLE_TYPES, type ObstacleType } from "@/lib/obstacle-types";
 
 // Leaflet needs the browser, so the map is never rendered on the server
@@ -101,6 +102,13 @@ export function ObstacleMapView({ obstacles }: { obstacles: MapObstacle[] }) {
       <p className="sr-only" aria-live="polite">
         Haritada {visible.length} engel gösteriliyor.
       </p>
+
+      <Link
+        href={PRIVACY_POLICY_PATH}
+        className="absolute bottom-2 left-2 z-[1000] inline-flex min-h-11 items-center rounded-full bg-white/90 px-3 text-sm font-medium text-zinc-700 underline underline-offset-2 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-blue-600"
+      >
+        Gizlilik
+      </Link>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex flex-col items-center gap-3 px-4 pb-8">
         {obstacles.length === 0 && (

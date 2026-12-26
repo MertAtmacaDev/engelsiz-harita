@@ -4,7 +4,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { SignInButton } from "@/components/auth-buttons";
 import { BrandMark } from "@/components/brand-mark";
+import { textLinkClass } from "@/components/legal-page";
 import { auth } from "@/lib/auth";
+import { isPrivacyAccepted, PRIVACY_NOTICE_PATH } from "@/lib/privacy";
 import { ReportForm } from "./report-form";
 
 export const metadata: Metadata = {
@@ -48,12 +50,24 @@ async function ReportGate() {
           Haritayı herkes görebilir. Engel bildirmek için Google hesabınızla giriş yapmanız yeterli. Adınız haritada
           görünmez.
         </p>
-        <div className="mt-6">
+        <div className="mt-6 flex flex-col items-center gap-3">
           <SignInButton callbackURL="/bildir" />
+          <Link
+            href="/"
+            className="inline-flex min-h-11 items-center justify-center rounded-full px-4 text-[15px] font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          >
+            Giriş yapmadan haritaya bak
+          </Link>
         </div>
+        <p className="mx-auto mt-4 max-w-sm border-t border-zinc-200 pt-4 text-sm text-zinc-600">
+          Giriş yaptığınızda Google hesabınızdaki adınız, e-postanız ve profil fotoğrafınız kaydedilir.{" "}
+          <Link href={PRIVACY_NOTICE_PATH} className={textLinkClass}>
+            Aydınlatma metni
+          </Link>
+        </p>
       </div>
     );
   }
 
-  return <ReportForm />;
+  return <ReportForm privacyAccepted={isPrivacyAccepted(session.user.privacyAcceptedAt)} />;
 }

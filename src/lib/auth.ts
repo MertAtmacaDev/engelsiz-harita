@@ -21,6 +21,12 @@ export const auth = betterAuth({
         // Users can never set their own role
         input: false,
       },
+      // Only set by the report action
+      privacyAcceptedAt: {
+        type: "date",
+        required: false,
+        input: false,
+      },
     },
   },
   // Must stay last so server actions can set auth cookies
