@@ -5,17 +5,15 @@ import { z } from "zod";
 import { db } from "@/db";
 import { obstacles } from "@/db/schema";
 import { auth } from "@/lib/auth";
-import {
-  MAX_NOTE_LENGTH,
-  MAX_REPORTS_PER_HOUR,
-  temporaryExpiresAt,
-} from "@/lib/obstacle-rules";
+import { confirmStillThere, type ConfirmResult } from "@/lib/confirmations";
+import { MAX_NOTE_LENGTH, MAX_REPORTS_PER_HOUR, temporaryExpiresAt } from "@/lib/obstacle-rules";
 import { OBSTACLE_TYPE_CODES, OBSTACLE_TYPES } from "@/lib/obstacle-types";
-import { countReportsInLastHour, findDistrictId } from "@/lib/obstacles";
+import { countReportsInLastHour, type DuplicateObstacle, findDistrictId, findDuplicates } from "@/lib/obstacles";
 import { PHOTO_REQUIRED, photoProblem } from "@/lib/photo-rules";
 import { PhotoError, savePhoto } from "@/lib/photos";
 
 const LOCATION_ERROR = "Konum alınamadı. Pini haritada engelin yerine taşıyın.";
+const SIGN_IN_ERROR = "Engel bildirmek için giriş yapmalısınız.";
 
 const coordinate = (min: number, max: number) =>
   z
@@ -25,14 +23,17 @@ const coordinate = (min: number, max: number) =>
     .transform(Number)
     .pipe(z.number({ error: LOCATION_ERROR }).min(min, LOCATION_ERROR).max(max, LOCATION_ERROR));
 
-const reportSchema = z.object({
+const placeSchema = z.object({
+  type: z.enum(OBSTACLE_TYPE_CODES, { error: "Engel türünü seçin." }),
+  lat: coordinate(-90, 90),
+  lng: coordinate(-180, 180),
+});
+
+const detailsSchema = z.object({
   photo: z.instanceof(File, { error: PHOTO_REQUIRED }).superRefine((file, context) => {
     const message = photoProblem(file);
     if (message) context.addIssue({ code: "custom", message });
   }),
-  type: z.enum(OBSTACLE_TYPE_CODES, { error: "Engel türünü seçin." }),
-  lat: coordinate(-90, 90),
-  lng: coordinate(-180, 180),
   note: z
     .string()
     .trim()
@@ -41,60 +42,99 @@ const reportSchema = z.object({
     .transform((note) => note || null),
 });
 
-export type ReportState = { status: "idle" } | { status: "error"; message: string } | { status: "success"; id: string };
+type ErrorState = { status: "error"; message: string };
 
-export async function reportObstacle(_previous: ReportState, formData: FormData): Promise<ReportState> {
+export type CheckState = ErrorState | { status: "clear" } | { status: "duplicates"; duplicates: DuplicateObstacle[] };
+export type ReportState = ErrorState | { status: "success"; id: string };
+export type ConfirmState = { status: ConfirmResult | "signed_out" };
+
+function failure(message: string): ErrorState {
+  return { status: "error", message };
+}
+
+async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
-    return { status: "error", message: "Engel bildirmek için giriş yapmalısınız." };
-  }
+  return session?.user.id ?? null;
+}
 
-  const parsed = reportSchema.safeParse({
-    photo: formData.get("photo"),
+// Everything that can be decided without the photo. Both steps below run it.
+async function checkPlace(formData: FormData) {
+  const userId = await currentUserId();
+  if (!userId) return failure(SIGN_IN_ERROR);
+
+  const parsed = placeSchema.safeParse({
     type: formData.get("type"),
     lat: formData.get("lat"),
     lng: formData.get("lng"),
-    note: formData.get("note") ?? undefined,
   });
-  if (!parsed.success) {
-    return { status: "error", message: parsed.error.issues[0].message };
-  }
-  const { photo, type, lat, lng, note } = parsed.data;
+  if (!parsed.success) return failure(parsed.error.issues[0].message);
+  const { type, lat, lng } = parsed.data;
 
-  if ((await countReportsInLastHour(session.user.id)) >= MAX_REPORTS_PER_HOUR) {
-    return {
-      status: "error",
-      message: "Bir saatte en fazla 10 bildirim yapabilirsiniz. Lütfen biraz sonra tekrar deneyin.",
-    };
+  if ((await countReportsInLastHour(userId)) >= MAX_REPORTS_PER_HOUR) {
+    return failure(
+      `Bir saatte en fazla ${MAX_REPORTS_PER_HOUR} bildirim yapabilirsiniz. Lütfen biraz sonra tekrar deneyin.`,
+    );
   }
 
   const districtId = await findDistrictId({ lng, lat });
-  if (!districtId) {
-    return { status: "error", message: "Bu bölge henüz desteklenmiyor." };
-  }
+  if (!districtId) return failure("Bu bölge henüz desteklenmiyor.");
+
+  return { status: "ok" as const, userId, type, location: { lng, lat }, districtId };
+}
+
+// First step, sent without the photo so a duplicate is found before a large upload
+export async function checkReport(formData: FormData): Promise<CheckState> {
+  const place = await checkPlace(formData);
+  if (place.status === "error") return place;
+
+  const duplicates = await findDuplicates(place.location, place.type, place.userId);
+  return duplicates.length > 0 ? { status: "duplicates", duplicates } : { status: "clear" };
+}
+
+// Second step, once there is no duplicate or the user said it is a different obstacle
+export async function reportObstacle(formData: FormData): Promise<ReportState> {
+  const place = await checkPlace(formData);
+  if (place.status === "error") return place;
+
+  const parsed = detailsSchema.safeParse({
+    photo: formData.get("photo"),
+    note: formData.get("note") ?? undefined,
+  });
+  if (!parsed.success) return failure(parsed.error.issues[0].message);
+  const { photo, note } = parsed.data;
 
   let photoPath: string;
   try {
     photoPath = await savePhoto(photo);
   } catch (error) {
     if (!(error instanceof PhotoError)) console.error(error);
-    return { status: "error", message: "Fotoğraf işlenemedi. Lütfen başka bir fotoğraf deneyin." };
+    return failure("Fotoğraf işlenemedi. Lütfen başka bir fotoğraf deneyin.");
   }
 
-  const { isTemporary } = OBSTACLE_TYPES[type];
+  const { isTemporary } = OBSTACLE_TYPES[place.type];
   const [created] = await db
     .insert(obstacles)
     .values({
-      type,
+      type: place.type,
       note,
-      location: { lng, lat },
-      districtId,
+      location: place.location,
+      districtId: place.districtId,
       photoPath,
       isTemporary,
       expiresAt: isTemporary ? temporaryExpiresAt(new Date()) : null,
-      createdBy: session.user.id,
+      createdBy: place.userId,
     })
     .returning({ id: obstacles.id });
 
   return { status: "success", id: created.id };
+}
+
+export async function confirmObstacle(obstacleId: string): Promise<ConfirmState> {
+  const userId = await currentUserId();
+  if (!userId) return { status: "signed_out" };
+
+  const parsed = z.uuid().safeParse(obstacleId);
+  if (!parsed.success) return { status: "not_on_map" };
+
+  return { status: await confirmStillThere(parsed.data, userId) };
 }

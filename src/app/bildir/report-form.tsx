@@ -6,8 +6,9 @@ import { useActionState, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import type { LngLat } from "@/db/schema/postgis";
 import { MAX_NOTE_LENGTH } from "@/lib/obstacle-rules";
 import { OBSTACLE_TYPE_CODES, OBSTACLE_TYPES } from "@/lib/obstacle-types";
-import { ACCEPTED_PHOTO_TYPES, photoProblem } from "@/lib/photo-rules";
-import { reportObstacle, type ReportState } from "./actions";
+import { ACCEPTED_PHOTO_TYPES, PHOTO_REQUIRED, photoProblem } from "@/lib/photo-rules";
+import { checkReport, type CheckState, reportObstacle, type ReportState } from "./actions";
+import { DuplicateDialog } from "./duplicate-dialog";
 
 const LocationPicker = dynamic(() => import("@/components/map/location-picker"), {
   ssr: false,
@@ -27,7 +28,12 @@ const LOCATION_MESSAGES: Record<LocationStatus, string> = {
   moved: "Konum güncellendi.",
 };
 
-const initialState: ReportState = { status: "idle" };
+type FormState = { status: "idle" } | CheckState | ReportState;
+
+// "new": the user already said that the obstacles nearby are different ones
+type Submission = { formData: FormData; answer?: "new" };
+
+const initialState: FormState = { status: "idle" };
 
 const cardClass = "min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5";
 
@@ -45,10 +51,20 @@ function getCurrentPosition(): Promise<GeolocationPosition> {
   });
 }
 
-// Without this a lost connection would replace the whole page with an error and lose the form
-async function submitReport(previous: ReportState, formData: FormData): Promise<ReportState> {
+async function submitReport(_previous: FormState, { formData, answer }: Submission): Promise<FormState> {
+  const photo = formData.get("photo");
+  const problem = photo instanceof File ? photoProblem(photo) : PHOTO_REQUIRED;
+  if (problem) return { status: "error", message: problem };
+
+  // Without the catch a lost connection would replace the whole page with an error and lose the form
   try {
-    return await reportObstacle(previous, formData);
+    if (answer !== "new") {
+      const place = new FormData();
+      for (const name of ["type", "lat", "lng"]) place.set(name, formData.get(name) ?? "");
+      const check = await checkReport(place);
+      if (check.status !== "clear") return check;
+    }
+    return await reportObstacle(formData);
   } catch {
     return {
       status: "error",
@@ -58,31 +74,34 @@ async function submitReport(previous: ReportState, formData: FormData): Promise<
 }
 
 // Next.js hides this page instead of unmounting it when the user leaves (cacheComponents).
-// An unfinished report is kept, but after a successful one the next visit starts with an empty form.
+// An unfinished report is kept, but after a finished one the next visit starts with an empty form.
 export function ReportForm() {
   const [formKey, setFormKey] = useState(0);
-  const reported = useRef(false);
+  const finished = useRef(false);
 
   useLayoutEffect(
     () => () => {
-      if (!reported.current) return;
-      reported.current = false;
+      if (!finished.current) return;
+      finished.current = false;
       setFormKey((key) => key + 1);
     },
     [],
   );
 
-  const handleReported = useCallback(() => {
-    reported.current = true;
+  const handleFinished = useCallback(() => {
+    finished.current = true;
   }, []);
 
-  return <ReportFormFields key={formKey} onReported={handleReported} />;
+  return <ReportFormFields key={formKey} onFinished={handleFinished} />;
 }
 
-function ReportFormFields({ onReported }: { onReported: () => void }) {
+function ReportFormFields({ onFinished }: { onFinished: () => void }) {
   const router = useRouter();
-  const [state, formAction] = useActionState(submitReport, initialState);
+  const [state, submit] = useActionState(submitReport, initialState);
   const [pending, startTransition] = useTransition();
+  // The result whose duplicate dialog the user closed to go back to the form
+  const [closedResult, setClosedResult] = useState<FormState | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [position, setPosition] = useState<LngLat | null>(null);
@@ -117,15 +136,22 @@ function ReportFormFields({ onReported }: { onReported: () => void }) {
     requestPosition();
   }
 
+  const showOnMap = useCallback(
+    (id: string) => {
+      onFinished();
+      router.push(`/?engel=${id}`);
+      router.refresh();
+    },
+    [router, onFinished],
+  );
+
   useEffect(() => {
     if (state.status === "success") {
-      onReported();
-      router.push(`/?engel=${state.id}`);
-      router.refresh();
+      showOnMap(state.id);
     } else if (state.status === "error") {
       errorRef.current?.focus();
     }
-  }, [state, router, onReported]);
+  }, [state, showOnMap]);
 
   useEffect(() => {
     return () => {
@@ -150,164 +176,182 @@ function ReportFormFields({ onReported }: { onReported: () => void }) {
 
   // Submitting manually keeps the chosen photo when the server returns an error
   // (a plain form action would reset the form)
+  function send(answer?: "new") {
+    if (!formRef.current) return;
+    const formData = new FormData(formRef.current);
+    startTransition(() => submit({ formData, answer }));
+  }
+
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    startTransition(() => formAction(formData));
+    send();
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-      <section className={cardClass} aria-labelledby="step-photo">
-        <StepHeading id="step-photo" number={1} title="Fotoğraf" />
-        {/* One input for both states, so the chosen file is kept when the preview appears */}
-        <label className="group relative mt-4 block cursor-pointer overflow-hidden rounded-xl has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-600">
-          <input
-            type="file"
-            name="photo"
-            accept={ACCEPTED_PHOTO_TYPES.join(",")}
-            required
-            className="sr-only"
-            onChange={handlePhotoChange}
-          />
-          {photoUrl ? (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photoUrl} alt="Seçilen fotoğrafın önizlemesi" className="max-h-80 w-full bg-zinc-100 object-cover" />
-              <span className="absolute right-3 bottom-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-white/95 px-4 text-sm font-semibold text-zinc-900 shadow-md">
-                <CameraIcon className="size-4" />
-                Fotoğrafı değiştir
+    <>
+      <form ref={formRef} onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <section className={cardClass} aria-labelledby="step-photo">
+          <StepHeading id="step-photo" number={1} title="Fotoğraf" />
+          {/* One input for both states, so the chosen file is kept when the preview appears */}
+          <label className="group relative mt-4 block cursor-pointer overflow-hidden rounded-xl has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-600">
+            <input
+              type="file"
+              name="photo"
+              accept={ACCEPTED_PHOTO_TYPES.join(",")}
+              required
+              className="sr-only"
+              onChange={handlePhotoChange}
+            />
+            {photoUrl ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photoUrl} alt="Seçilen fotoğrafın önizlemesi" className="max-h-80 w-full bg-zinc-100 object-cover" />
+                <span className="absolute right-3 bottom-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-white/95 px-4 text-sm font-semibold text-zinc-900 shadow-md">
+                  <CameraIcon className="size-4" />
+                  Fotoğrafı değiştir
+                </span>
+              </>
+            ) : (
+              <span className="flex h-44 flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-zinc-300 bg-zinc-50 text-center transition-colors group-hover:border-blue-400 group-hover:bg-blue-50/50">
+                <span className="flex size-12 items-center justify-center rounded-full bg-blue-600 text-white shadow-md shadow-blue-600/30">
+                  <CameraIcon className="size-6" />
+                </span>
+                <span>
+                  <span className="block font-semibold text-zinc-900">Fotoğraf çek veya seç</span>
+                  <span className="block text-sm text-zinc-500">JPEG, PNG veya WebP, en fazla 8 MB</span>
+                </span>
               </span>
-            </>
-          ) : (
-            <span className="flex h-44 flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-zinc-300 bg-zinc-50 text-center transition-colors group-hover:border-blue-400 group-hover:bg-blue-50/50">
-              <span className="flex size-12 items-center justify-center rounded-full bg-blue-600 text-white shadow-md shadow-blue-600/30">
-                <CameraIcon className="size-6" />
-              </span>
-              <span>
-                <span className="block font-semibold text-zinc-900">Fotoğraf çek veya seç</span>
-                <span className="block text-sm text-zinc-500">JPEG, PNG veya WebP, en fazla 8 MB</span>
-              </span>
-            </span>
+            )}
+          </label>
+          {photoError && (
+            <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+              {photoError}
+            </p>
           )}
-        </label>
-        {photoError && (
-          <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
-            {photoError}
+          <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <span aria-hidden="true">⚠️</span>
+            Fotoğrafta araç plakası ve insan yüzü görünmemesine dikkat edin.
+          </p>
+        </section>
+
+        <fieldset className={cardClass}>
+          <legend className="sr-only">Engel türü</legend>
+          <StepHeading number={2} title="Engel türü" />
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {OBSTACLE_TYPE_CODES.map((code) => {
+              const type = OBSTACLE_TYPES[code];
+              return (
+                <label
+                  key={code}
+                  className="group relative flex min-h-24 cursor-pointer flex-col items-start gap-2 rounded-xl border border-zinc-200 bg-white p-3 transition hover:border-zinc-300 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/60 has-[:checked]:ring-1 has-[:checked]:ring-blue-600 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-600"
+                >
+                  <input type="radio" name="type" value={code} required className="sr-only" />
+                  <span
+                    aria-hidden="true"
+                    className="flex size-10 items-center justify-center rounded-full text-xl"
+                    style={{ backgroundColor: `${type.color}1a` }}
+                  >
+                    {type.icon}
+                  </span>
+                  <span className="text-sm leading-snug font-medium text-zinc-900">{type.label}</span>
+                  {/* Checkmark, so the selection is not shown by color alone */}
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2.5 right-2.5 hidden size-5 items-center justify-center rounded-full bg-blue-600 text-white group-has-[:checked]:flex"
+                  >
+                    <svg viewBox="0 0 20 20" className="size-3.5" focusable="false">
+                      <path d="m5 10.5 3.2 3L15 6.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <section className={cardClass} aria-labelledby="step-location">
+          <StepHeading id="step-location" number={3} title="Konum" />
+          <p className="mt-2 flex items-center gap-2 text-sm text-zinc-600" aria-live="polite">
+            <span
+              aria-hidden="true"
+              className={`size-2 shrink-0 rounded-full ${
+                locationStatus === "failed"
+                  ? "bg-amber-500"
+                  : locationStatus === "locating"
+                    ? "animate-pulse bg-zinc-400"
+                    : "bg-emerald-500"
+              }`}
+            />
+            {LOCATION_MESSAGES[locationStatus]}
+          </p>
+          <div className="mt-4">
+            <LocationPicker position={position} recenterKey={recenterKey} onChange={handleMove} />
+          </div>
+          <button
+            type="button"
+            onClick={handleLocateAgain}
+            className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          >
+            <svg viewBox="0 0 20 20" className="size-4" aria-hidden="true" focusable="false">
+              <circle cx="10" cy="10" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <circle cx="10" cy="10" r="1.8" fill="currentColor" />
+              <path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+            Konumumu tekrar al
+          </button>
+          <input type="hidden" name="lat" value={position?.lat ?? ""} />
+          <input type="hidden" name="lng" value={position?.lng ?? ""} />
+        </section>
+
+        <section className={cardClass}>
+          <label htmlFor="note" className="flex items-baseline justify-between gap-2">
+            <span className="text-base font-semibold text-zinc-900">Not</span>
+            <span className="text-sm text-zinc-500">İsteğe bağlı</span>
+          </label>
+          <textarea
+            id="note"
+            name="note"
+            maxLength={MAX_NOTE_LENGTH}
+            rows={3}
+            className="mt-3 w-full resize-none rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-base placeholder:text-zinc-500 focus-visible:border-blue-600 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-blue-600/30"
+            placeholder="Örn. Okul girişinin önünde, sabahları"
+          />
+        </section>
+
+        {state.status === "error" && (
+          <p
+            ref={errorRef}
+            tabIndex={-1}
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900"
+          >
+            {state.message}
           </p>
         )}
-        <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <span aria-hidden="true">⚠️</span>
-          Fotoğrafta araç plakası ve insan yüzü görünmemesine dikkat edin.
-        </p>
-      </section>
 
-      <fieldset className={cardClass}>
-        <legend className="sr-only">Engel türü</legend>
-        <StepHeading number={2} title="Engel türü" />
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {OBSTACLE_TYPE_CODES.map((code) => {
-            const type = OBSTACLE_TYPES[code];
-            return (
-              <label
-                key={code}
-                className="group relative flex min-h-24 cursor-pointer flex-col items-start gap-2 rounded-xl border border-zinc-200 bg-white p-3 transition hover:border-zinc-300 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/60 has-[:checked]:ring-1 has-[:checked]:ring-blue-600 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-600"
-              >
-                <input type="radio" name="type" value={code} required className="sr-only" />
-                <span
-                  aria-hidden="true"
-                  className="flex size-10 items-center justify-center rounded-full text-xl"
-                  style={{ backgroundColor: `${type.color}1a` }}
-                >
-                  {type.icon}
-                </span>
-                <span className="text-sm leading-snug font-medium text-zinc-900">{type.label}</span>
-                {/* Checkmark, so the selection is not shown by color alone */}
-                <span
-                  aria-hidden="true"
-                  className="absolute top-2.5 right-2.5 hidden size-5 items-center justify-center rounded-full bg-blue-600 text-white group-has-[:checked]:flex"
-                >
-                  <svg viewBox="0 0 20 20" className="size-3.5" focusable="false">
-                    <path d="m5 10.5 3.2 3L15 6.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
-              </label>
-            );
-          })}
+        {/* On phones the button stays at the bottom of the screen */}
+        <div className="sticky bottom-0 -mx-4 border-t border-zinc-200 bg-white/90 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:pb-10 sm:backdrop-blur-none">
+          <button
+            type="submit"
+            disabled={pending || state.status === "success"}
+            className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-blue-600 px-6 text-base font-semibold text-white shadow-lg shadow-blue-600/25 transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60"
+          >
+            {pending || state.status === "success" ? "Gönderiliyor…" : "Gönder"}
+          </button>
         </div>
-      </fieldset>
+      </form>
 
-      <section className={cardClass} aria-labelledby="step-location">
-        <StepHeading id="step-location" number={3} title="Konum" />
-        <p className="mt-2 flex items-center gap-2 text-sm text-zinc-600" aria-live="polite">
-          <span
-            aria-hidden="true"
-            className={`size-2 shrink-0 rounded-full ${
-              locationStatus === "failed"
-                ? "bg-amber-500"
-                : locationStatus === "locating"
-                  ? "animate-pulse bg-zinc-400"
-                  : "bg-emerald-500"
-            }`}
-          />
-          {LOCATION_MESSAGES[locationStatus]}
-        </p>
-        <div className="mt-4">
-          <LocationPicker position={position} recenterKey={recenterKey} onChange={handleMove} />
-        </div>
-        <button
-          type="button"
-          onClick={handleLocateAgain}
-          className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-        >
-          <svg viewBox="0 0 20 20" className="size-4" aria-hidden="true" focusable="false">
-            <circle cx="10" cy="10" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
-            <circle cx="10" cy="10" r="1.8" fill="currentColor" />
-            <path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
-          Konumumu tekrar al
-        </button>
-        <input type="hidden" name="lat" value={position?.lat ?? ""} />
-        <input type="hidden" name="lng" value={position?.lng ?? ""} />
-      </section>
-
-      <section className={cardClass}>
-        <label htmlFor="note" className="flex items-baseline justify-between gap-2">
-          <span className="text-base font-semibold text-zinc-900">Not</span>
-          <span className="text-sm text-zinc-500">İsteğe bağlı</span>
-        </label>
-        <textarea
-          id="note"
-          name="note"
-          maxLength={MAX_NOTE_LENGTH}
-          rows={3}
-          className="mt-3 w-full resize-none rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-base placeholder:text-zinc-500 focus-visible:border-blue-600 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-blue-600/30"
-          placeholder="Örn. Okul girişinin önünde, sabahları"
+      {state.status === "duplicates" && state !== closedResult && (
+        <DuplicateDialog
+          duplicates={state.duplicates}
+          sending={pending}
+          onReportNew={() => send("new")}
+          onCancel={() => setClosedResult(state)}
+          onAnswered={onFinished}
+          onShowOnMap={showOnMap}
         />
-      </section>
-
-      {state.status === "error" && (
-        <p
-          ref={errorRef}
-          tabIndex={-1}
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900"
-        >
-          {state.message}
-        </p>
       )}
-
-      {/* On phones the button stays at the bottom of the screen */}
-      <div className="sticky bottom-0 -mx-4 border-t border-zinc-200 bg-white/90 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:pb-10 sm:backdrop-blur-none">
-        <button
-          type="submit"
-          disabled={pending || state.status === "success"}
-          className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-blue-600 px-6 text-base font-semibold text-white shadow-lg shadow-blue-600/25 transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60"
-        >
-          {pending || state.status === "success" ? "Gönderiliyor…" : "Gönder"}
-        </button>
-      </div>
-    </form>
+    </>
   );
 }
 

@@ -4,6 +4,7 @@ import L from "leaflet";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Marker, Popup, useMap, useMapEvents } from "react-leaflet";
 import type { MapObstacle } from "@/lib/obstacles";
+import { formatDate } from "@/lib/format-date";
 import { OBSTACLE_TYPES, type ObstacleType } from "@/lib/obstacle-types";
 import { TURKEY_BOUNDS } from "./map-constants";
 import { TurkeyMap } from "./turkey-map";
@@ -29,8 +30,6 @@ function obstacleIcon(type: ObstacleType, faded: boolean): L.DivIcon {
 
 // Keeps an opened popup below the floating filter row
 const POPUP_PADDING: [number, number] = [12, 76];
-
-const dateFormat = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric" });
 
 type Props = { obstacles: MapObstacle[]; focusId: string | null };
 
@@ -125,7 +124,7 @@ export default function ObstacleMap({ obstacles, focusId }: Props) {
                     <p className="font-medium text-zinc-700">
                       {obstacle.district}, {obstacle.province}
                     </p>
-                    <p>Bir kullanıcı tarafından, {dateFormat.format(new Date(obstacle.createdAt))} tarihinde bildirildi.</p>
+                    <p>Bir kullanıcı tarafından, {formatDate(obstacle.createdAt)} tarihinde bildirildi.</p>
                   </div>
                 </div>
               </article>

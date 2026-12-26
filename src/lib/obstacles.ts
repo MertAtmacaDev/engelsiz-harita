@@ -2,12 +2,20 @@ import { and, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { districts, obstacles } from "@/db/schema";
 import type { LngLat } from "@/db/schema/postgis";
-import { isFaded } from "./obstacle-rules";
+import { DUPLICATE_RADIUS_METERS, isFaded } from "./obstacle-rules";
 import type { ObstacleType } from "./obstacle-types";
 
 // Points in a small gap between simplified neighbouring boundaries go to the nearest district (about 100 m)
 const NEAREST_DISTRICT_MAX_DEGREES = 0.001;
 const MAP_OBSTACLE_LIMIT = 2000;
+const DUPLICATE_LIMIT = 3;
+
+// Active, not hidden by moderation, and not past its 24 hours when it is temporary
+export const isOnMap = and(
+  eq(obstacles.status, "active"),
+  eq(obstacles.isHidden, false),
+  or(isNull(obstacles.expiresAt), gt(obstacles.expiresAt, sql`now()`)),
+);
 
 export type MapObstacle = {
   id: string;
@@ -20,6 +28,17 @@ export type MapObstacle = {
   province: string;
   createdAt: string;
   isFaded: boolean;
+};
+
+export type DuplicateObstacle = {
+  id: string;
+  type: ObstacleType;
+  note: string | null;
+  photoPath: string | null;
+  createdAt: string;
+  distanceMeters: number;
+  // The user reported it, so they cannot confirm it
+  isOwn: boolean;
 };
 
 export async function findDistrictId({ lng, lat }: LngLat): Promise<number | null> {
@@ -39,6 +58,44 @@ export async function findDistrictId({ lng, lat }: LngLat): Promise<number | nul
     .orderBy(sql`${districts.boundary} <-> ${point}`)
     .limit(1);
   return nearest?.id ?? null;
+}
+
+// Obstacles of the same type around the point, nearest first
+export async function findDuplicates(
+  { lng, lat }: LngLat,
+  type: ObstacleType,
+  userId: string,
+): Promise<DuplicateObstacle[]> {
+  const point = sql`ST_SetSRID(ST_MakePoint(${lng}::float8, ${lat}::float8), 4326)::geography`;
+  const distance = sql<number>`ST_Distance(${obstacles.location}, ${point})`;
+
+  const rows = await db
+    .select({
+      id: obstacles.id,
+      type: obstacles.type,
+      note: obstacles.note,
+      photoPath: obstacles.photoPath,
+      createdAt: obstacles.createdAt,
+      createdBy: obstacles.createdBy,
+      distance,
+    })
+    .from(obstacles)
+    .where(
+      and(
+        isOnMap,
+        eq(obstacles.type, type),
+        sql`ST_DWithin(${obstacles.location}, ${point}, ${DUPLICATE_RADIUS_METERS})`,
+      ),
+    )
+    .orderBy(distance)
+    .limit(DUPLICATE_LIMIT);
+
+  return rows.map(({ createdAt, createdBy, distance, ...rest }) => ({
+    ...rest,
+    createdAt: createdAt.toISOString(),
+    distanceMeters: Math.round(distance),
+    isOwn: createdBy === userId,
+  }));
 }
 
 export async function countReportsInLastHour(userId: string): Promise<number> {
@@ -69,13 +126,7 @@ export async function listMapObstacles(): Promise<MapObstacle[]> {
     })
     .from(obstacles)
     .innerJoin(districts, eq(obstacles.districtId, districts.id))
-    .where(
-      and(
-        eq(obstacles.status, "active"),
-        eq(obstacles.isHidden, false),
-        or(isNull(obstacles.expiresAt), gt(obstacles.expiresAt, sql`now()`)),
-      ),
-    )
+    .where(isOnMap)
     .orderBy(desc(obstacles.createdAt))
     .limit(MAP_OBSTACLE_LIMIT);
 
