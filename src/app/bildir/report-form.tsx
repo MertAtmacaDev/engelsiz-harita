@@ -2,10 +2,11 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import type { LngLat } from "@/db/schema/postgis";
 import { MAX_NOTE_LENGTH } from "@/lib/obstacle-rules";
 import { OBSTACLE_TYPE_CODES, OBSTACLE_TYPES } from "@/lib/obstacle-types";
+import { ACCEPTED_PHOTO_TYPES, photoProblem } from "@/lib/photo-rules";
 import { reportObstacle, type ReportState } from "./actions";
 
 const LocationPicker = dynamic(() => import("@/components/map/location-picker"), {
@@ -44,24 +45,64 @@ function getCurrentPosition(): Promise<GeolocationPosition> {
   });
 }
 
+// Without this a lost connection would replace the whole page with an error and lose the form
+async function submitReport(previous: ReportState, formData: FormData): Promise<ReportState> {
+  try {
+    return await reportObstacle(previous, formData);
+  } catch {
+    return {
+      status: "error",
+      message: "Bildirim gönderilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.",
+    };
+  }
+}
+
+// Next.js hides this page instead of unmounting it when the user leaves (cacheComponents).
+// An unfinished report is kept, but after a successful one the next visit starts with an empty form.
 export function ReportForm() {
+  const [formKey, setFormKey] = useState(0);
+  const reported = useRef(false);
+
+  useLayoutEffect(
+    () => () => {
+      if (!reported.current) return;
+      reported.current = false;
+      setFormKey((key) => key + 1);
+    },
+    [],
+  );
+
+  const handleReported = useCallback(() => {
+    reported.current = true;
+  }, []);
+
+  return <ReportFormFields key={formKey} onReported={handleReported} />;
+}
+
+function ReportFormFields({ onReported }: { onReported: () => void }) {
   const router = useRouter();
-  const [state, formAction] = useActionState(reportObstacle, initialState);
+  const [state, formAction] = useActionState(submitReport, initialState);
   const [pending, startTransition] = useTransition();
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [position, setPosition] = useState<LngLat | null>(null);
   const [recenterKey, setRecenterKey] = useState(0);
   const [locationStatus, setLocationStatus] = useState<LocationStatus>("locating");
   const errorRef = useRef<HTMLParagraphElement>(null);
+  // GPS can answer many seconds later, it must not undo a position the user chose on the map
+  const pinPlacedByUser = useRef(false);
 
   const requestPosition = useCallback(() => {
     getCurrentPosition().then(
       ({ coords }) => {
+        if (pinPlacedByUser.current) return;
         setPosition({ lng: coords.longitude, lat: coords.latitude });
         setRecenterKey((key) => key + 1);
         setLocationStatus("found");
       },
-      () => setLocationStatus("failed"),
+      () => {
+        if (!pinPlacedByUser.current) setLocationStatus("failed");
+      },
     );
   }, []);
 
@@ -71,18 +112,20 @@ export function ReportForm() {
   }, [requestPosition]);
 
   function handleLocateAgain() {
+    pinPlacedByUser.current = false;
     setLocationStatus("locating");
     requestPosition();
   }
 
   useEffect(() => {
     if (state.status === "success") {
+      onReported();
       router.push(`/?engel=${state.id}`);
       router.refresh();
     } else if (state.status === "error") {
       errorRef.current?.focus();
     }
-  }, [state, router]);
+  }, [state, router, onReported]);
 
   useEffect(() => {
     return () => {
@@ -92,10 +135,15 @@ export function ReportForm() {
 
   function handlePhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    setPhotoUrl(file ? URL.createObjectURL(file) : null);
+    const problem = file ? photoProblem(file) : null;
+    // Clear the input too, so a rejected photo is never uploaded
+    if (problem) event.target.value = "";
+    setPhotoError(problem);
+    setPhotoUrl(file && !problem ? URL.createObjectURL(file) : null);
   }
 
   function handleMove(next: LngLat) {
+    pinPlacedByUser.current = true;
     setPosition(next);
     setLocationStatus("moved");
   }
@@ -117,7 +165,7 @@ export function ReportForm() {
           <input
             type="file"
             name="photo"
-            accept="image/jpeg,image/png,image/webp"
+            accept={ACCEPTED_PHOTO_TYPES.join(",")}
             required
             className="sr-only"
             onChange={handlePhotoChange}
@@ -143,6 +191,11 @@ export function ReportForm() {
             </span>
           )}
         </label>
+        {photoError && (
+          <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+            {photoError}
+          </p>
+        )}
         <p className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <span aria-hidden="true">⚠️</span>
           Fotoğrafta araç plakası ve insan yüzü görünmemesine dikkat edin.

@@ -12,7 +12,8 @@ import {
 } from "@/lib/obstacle-rules";
 import { OBSTACLE_TYPE_CODES, OBSTACLE_TYPES } from "@/lib/obstacle-types";
 import { countReportsInLastHour, findDistrictId } from "@/lib/obstacles";
-import { ACCEPTED_PHOTO_TYPES, MAX_PHOTO_BYTES, PhotoError, savePhoto } from "@/lib/photos";
+import { PHOTO_REQUIRED, photoProblem } from "@/lib/photo-rules";
+import { PhotoError, savePhoto } from "@/lib/photos";
 
 const LOCATION_ERROR = "Konum alınamadı. Pini haritada engelin yerine taşıyın.";
 
@@ -25,14 +26,10 @@ const coordinate = (min: number, max: number) =>
     .pipe(z.number({ error: LOCATION_ERROR }).min(min, LOCATION_ERROR).max(max, LOCATION_ERROR));
 
 const reportSchema = z.object({
-  photo: z
-    .instanceof(File, { error: "Bir fotoğraf seçin." })
-    .refine((file) => file.size > 0, "Bir fotoğraf seçin.")
-    .refine((file) => file.size <= MAX_PHOTO_BYTES, "Fotoğraf en fazla 8 MB olabilir.")
-    .refine(
-      (file) => ACCEPTED_PHOTO_TYPES.includes(file.type),
-      "Yalnızca JPEG, PNG veya WebP fotoğraf yükleyebilirsiniz.",
-    ),
+  photo: z.instanceof(File, { error: PHOTO_REQUIRED }).superRefine((file, context) => {
+    const message = photoProblem(file);
+    if (message) context.addIssue({ code: "custom", message });
+  }),
   type: z.enum(OBSTACLE_TYPE_CODES, { error: "Engel türünü seçin." }),
   lat: coordinate(-90, 90),
   lng: coordinate(-180, 180),

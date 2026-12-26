@@ -3,9 +3,6 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 
-export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
-export const ACCEPTED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
-
 const MAX_DIMENSION = 1600;
 // Checked against the decoded file, not the type the browser reported
 const ACCEPTED_FORMATS = new Set(["jpeg", "png", "webp"]);
