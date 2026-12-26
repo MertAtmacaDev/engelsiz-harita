@@ -1,13 +1,12 @@
 "use client";
 
-import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { useEffect, useMemo, useRef } from "react";
-import { MapContainer, Marker, Popup, TileLayer, useMap, ZoomControl } from "react-leaflet";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Marker, Popup, useMap, useMapEvents } from "react-leaflet";
 import type { MapObstacle } from "@/lib/obstacles";
 import { OBSTACLE_TYPES, type ObstacleType } from "@/lib/obstacle-types";
-import { OSM_ATTRIBUTION, OSM_TILE_URL, TURKEY_BOUNDS } from "./map-constants";
-import { TURKEY_MAP_LIMITS, TurkeyFrame } from "./turkey-frame";
+import { TURKEY_BOUNDS } from "./map-constants";
+import { TurkeyMap } from "./turkey-map";
 
 const iconCache = new Map<string, L.DivIcon>();
 
@@ -19,49 +18,67 @@ function obstacleIcon(type: ObstacleType, faded: boolean): L.DivIcon {
     icon = L.divIcon({
       className: "",
       html: `<span class="obstacle-marker${faded ? " obstacle-marker--faded" : ""}" style="--marker-color:${color}">${symbol}</span>`,
-      iconSize: [40, 40],
-      iconAnchor: [20, 20],
-      popupAnchor: [0, -20],
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+      popupAnchor: [0, -22],
     });
     iconCache.set(key, icon);
   }
   return icon;
 }
 
+// Keeps an opened popup below the floating filter row
+const POPUP_PADDING: [number, number] = [12, 76];
+
 const dateFormat = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric" });
 
-function FitToObstacles({ obstacles, focusId }: { obstacles: MapObstacle[]; focusId: string | null }) {
+type Props = { obstacles: MapObstacle[]; focusId: string | null };
+
+// Leaflet labels the close button in English and has no option for it
+function PopupCloseLabel() {
+  useMapEvents({
+    popupopen({ popup }) {
+      popup.getElement()?.querySelector(".leaflet-popup-close-button")?.setAttribute("aria-label", "Kapat");
+    },
+  });
+  return null;
+}
+
+type InitialViewProps = Props & { openPopup: (id: string) => void };
+
+// Shows the obstacle that was just reported, otherwise fits all obstacles once.
+// A new report can arrive after the map is already on screen, so the focus is not tied to the first render.
+function InitialView({ obstacles, focusId, openPopup }: InitialViewProps) {
   const map = useMap();
-  const done = useRef(false);
+  const fitted = useRef(false);
+  const focusedId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (done.current) return;
-    done.current = true;
     const focused = obstacles.find((o) => o.id === focusId);
     if (focused) {
+      if (focusedId.current === focused.id) return;
+      focusedId.current = focused.id;
+      fitted.current = true;
       map.setView([focused.lat, focused.lng], 18);
-    } else if (obstacles.length > 0) {
+      openPopup(focused.id);
+    } else if (!fitted.current && obstacles.length > 0) {
+      fitted.current = true;
       map.fitBounds(
         L.latLngBounds(obstacles.map((o) => [o.lat, o.lng])),
         { padding: [40, 40], maxZoom: 16 },
       );
     }
-  }, [map, obstacles, focusId]);
+  }, [map, obstacles, focusId, openPopup]);
 
   return null;
 }
 
-type Props = { obstacles: MapObstacle[]; focusId: string | null };
-
 export default function ObstacleMap({ obstacles, focusId }: Props) {
   const markerRefs = useRef(new Map<string, L.Marker>());
 
-  // Open the popup of an obstacle that was just reported
-  useEffect(() => {
-    if (!focusId) return;
-    const timer = setTimeout(() => markerRefs.current.get(focusId)?.openPopup(), 300);
-    return () => clearTimeout(timer);
-  }, [focusId]);
+  const openPopup = useCallback((id: string) => {
+    markerRefs.current.get(id)?.openPopup();
+  }, []);
 
   const markers = useMemo(
     () =>
@@ -79,7 +96,7 @@ export default function ObstacleMap({ obstacles, focusId }: Props) {
               else markerRefs.current.delete(obstacle.id);
             }}
           >
-            <Popup>
+            <Popup autoPanPaddingTopLeft={POPUP_PADDING}>
               <article>
                 {obstacle.photoPath && (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -120,18 +137,11 @@ export default function ObstacleMap({ obstacles, focusId }: Props) {
   );
 
   return (
-    <MapContainer
-      {...TURKEY_MAP_LIMITS}
-      bounds={TURKEY_BOUNDS}
-      className="absolute inset-0"
-      scrollWheelZoom
-      zoomControl={false}
-    >
-      <ZoomControl position="bottomright" />
-      <TileLayer attribution={OSM_ATTRIBUTION} url={OSM_TILE_URL} />
-      <TurkeyFrame />
-      <FitToObstacles obstacles={obstacles} focusId={focusId} />
+    <TurkeyMap bounds={TURKEY_BOUNDS} className="absolute inset-0" scrollWheelZoom>
+      <PopupCloseLabel />
       {markers}
-    </MapContainer>
+      {/* After the markers, so their popups exist when it runs */}
+      <InitialView obstacles={obstacles} focusId={focusId} openPopup={openPopup} />
+    </TurkeyMap>
   );
 }

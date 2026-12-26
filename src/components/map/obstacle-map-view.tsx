@@ -40,9 +40,10 @@ export function ObstacleMapView({ obstacles }: { obstacles: MapObstacle[] }) {
     return result;
   }, [obstacles]);
 
+  // The obstacle the user just reported is always shown, even when its type is filtered out
   const visible = useMemo(
-    () => obstacles.filter((obstacle) => !hidden.has(obstacle.type)),
-    [obstacles, hidden],
+    () => obstacles.filter((obstacle) => !hidden.has(obstacle.type) || obstacle.id === focusId),
+    [obstacles, hidden, focusId],
   );
 
   function toggle(type: ObstacleType) {
@@ -103,7 +104,8 @@ export function ObstacleMapView({ obstacles }: { obstacles: MapObstacle[] }) {
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex flex-col items-center gap-3 px-4 pb-8">
         {obstacles.length === 0 && (
-          <div className="pointer-events-auto w-full max-w-sm rounded-2xl border border-zinc-200 bg-white/95 p-4 text-center shadow-lg backdrop-blur">
+          // On phones the card is as wide as the screen, the margin keeps it above the zoom buttons
+          <div className="pointer-events-auto w-full max-w-sm rounded-2xl max-sm:mb-7 border border-zinc-200 bg-white/95 p-4 text-center shadow-lg backdrop-blur">
             <p className="font-semibold text-zinc-900">Henüz bildirilmiş engel yok</p>
             <p className="mt-1 text-sm text-zinc-600">
               Kaldırımda bir engel gördüğünüzde fotoğrafını çekin, ilk bildiren siz olun.
