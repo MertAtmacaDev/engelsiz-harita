@@ -19,6 +19,22 @@ const OUTPUT_PATH = "data/districts.geojson";
 // About 20 m. Small gaps between neighbours are handled by the nearest-district fallback.
 const SIMPLIFY_TOLERANCE = 0.0002;
 
+// Names that are in English or misspelled in the source, checked against a public list of all 973 districts
+const NAME_FIXES: Record<string, string> = {
+  "Antalya/İbradi": "İbradı",
+  "Çanakkale/Ayvacik": "Ayvacık",
+  "Çanakkale/Imbros": "Gökçeada",
+  "Erzincan/Ilıç": "İliç",
+  "İstanbul/Prince Islands": "Adalar",
+  "Kırıkkale/Karakeçeli": "Karakeçili",
+  "Niğde/Ulukisla": "Ulukışla",
+};
+
+function districtName(province: string, sourceName: string): string {
+  const name = normalizeDistrictName(province, sourceName);
+  return NAME_FIXES[`${province}/${name}`] ?? name;
+}
+
 const [provincesPath, districtsPath] = process.argv.slice(2);
 if (!provincesPath || !districtsPath) {
   console.error("Usage: node --env-file=.env scripts/build-districts.ts <ADM1.geojson> <ADM2.geojson>");
@@ -68,7 +84,7 @@ try {
 
   const features = rows.map((row) => ({
     type: "Feature",
-    properties: { province: row.province, name: normalizeDistrictName(row.province, row.name) },
+    properties: { province: row.province, name: districtName(row.province, row.name) },
     geometry: JSON.parse(row.geojson),
   }));
 

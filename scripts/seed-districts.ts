@@ -38,7 +38,8 @@ try {
         values (
           ${province},
           ${name},
-          ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(geometry)}), 4326)),
+          -- The rounded coordinates make a few boundaries cross themselves
+          ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(geometry)}), 4326)), 3)),
           ${municipality.id}
         )
         on conflict (province, name) do update
