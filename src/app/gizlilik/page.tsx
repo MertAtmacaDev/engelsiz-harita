@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { ContactAddress, LegalPage, LegalSection } from "@/components/legal-page";
+import Link from "next/link";
+import { ContactAddress, LegalPage, LegalSection, textLinkClass } from "@/components/legal-page";
 import { PRIVACY_NOTICE_PATH } from "@/lib/privacy";
 
 export const metadata: Metadata = {
@@ -61,7 +62,8 @@ export default function PrivacyPolicyPage() {
           </li>
           <li>
             <strong>OpenStreetMap:</strong> harita görüntüleri doğrudan OpenStreetMap sunucularından gelir. Bu sunucular IP
-            adresinizi ve baktığınız bölgeyi görebilir.
+            adresinizi ve baktığınız bölgeyi görebilir. Engelin sokak adını bulmak için yalnızca engelin koordinatı
+            gönderilir.
           </li>
         </ul>
       </LegalSection>
@@ -86,8 +88,12 @@ export default function PrivacyPolicyPage() {
 
       <LegalSection title="Hesabınızı silmek">
         <p>
-          Hesabınızın silinmesini şu adresten isteyebilirsiniz: <ContactAddress /> Adınız, e-postanız, profil fotoğrafı
-          bağlantınız ve oturum kayıtlarınız silinir. Bildirdiğiniz engeller, başkalarına da yardımcı olduğu için haritada
+          Hesabınızı{" "}
+          <Link href="/hesabim" className={textLinkClass}>
+            Hesabım
+          </Link>{" "}
+          sayfasından istediğiniz an silebilirsiniz. Adınız, e-postanız, profil fotoğrafı bağlantınız ve oturum
+          kayıtlarınız hemen silinir. Bildirdiğiniz engeller, başkalarına da yardımcı olduğu için haritada
           anonim olarak kalır.
         </p>
       </LegalSection>
