@@ -13,6 +13,9 @@ const ObstacleMap = dynamic(() => import("./obstacle-map"), {
   loading: () => <MapLoading />,
 });
 
+const cornerLinkClass =
+  "inline-flex min-h-11 items-center rounded-full bg-white/90 px-3 text-sm font-medium text-zinc-700 underline underline-offset-2 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-blue-600";
+
 export function MapLoading() {
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-zinc-100 text-sm text-zinc-600">
@@ -103,12 +106,15 @@ export function ObstacleMapView({ obstacles }: { obstacles: MapObstacle[] }) {
         Haritada {visible.length} engel gösteriliyor.
       </p>
 
-      <Link
-        href={PRIVACY_POLICY_PATH}
-        className="absolute bottom-2 left-2 z-[1000] inline-flex min-h-11 items-center rounded-full bg-white/90 px-3 text-sm font-medium text-zinc-700 underline underline-offset-2 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-blue-600"
-      >
-        Gizlilik
-      </Link>
+      <nav aria-label="Diğer sayfalar" className="absolute bottom-2 left-2 z-[1000] flex flex-col items-start gap-1">
+        {/* The header has this link on wider screens */}
+        <Link href="/istatistik" className={`${cornerLinkClass} sm:hidden`}>
+          İstatistik
+        </Link>
+        <Link href={PRIVACY_POLICY_PATH} className={cornerLinkClass}>
+          Gizlilik
+        </Link>
+      </nav>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex flex-col items-center gap-3 px-4 pb-8">
         {obstacles.length === 0 && (
