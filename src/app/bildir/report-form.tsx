@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { useActionState, useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { textLinkClass } from "@/components/legal-page";
 import type { LngLat } from "@/db/schema/postgis";
+import { getCurrentPosition } from "@/lib/geolocation";
 import { MAX_NOTE_LENGTH } from "@/lib/obstacle-rules";
 import { OBSTACLE_TYPE_CODES, OBSTACLE_TYPES } from "@/lib/obstacle-types";
+import { PASSABILITY, PASSABILITY_CODES } from "@/lib/passability";
 import { ACCEPTED_PHOTO_TYPES, PHOTO_REQUIRED, photoProblem } from "@/lib/photo-rules";
 import { PRIVACY_NOTICE_PATH, PRIVACY_POLICY_PATH } from "@/lib/privacy";
 import { checkReport, type CheckState, reportObstacle, type ReportState } from "./actions";
@@ -39,20 +41,6 @@ type Submission = { formData: FormData; answer?: "new" };
 const initialState: FormState = { status: "idle" };
 
 const cardClass = "min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5";
-
-function getCurrentPosition(): Promise<GeolocationPosition> {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("Geolocation is not supported"));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(resolve, reject, {
-      enableHighAccuracy: true,
-      timeout: 15000,
-      maximumAge: 60000,
-    });
-  });
-}
 
 async function submitReport(_previous: FormState, { formData, answer }: Submission): Promise<FormState> {
   const photo = formData.get("photo");
@@ -308,6 +296,28 @@ function ReportFormFields({ askPrivacy, onFinished }: { askPrivacy: boolean; onF
           <input type="hidden" name="lat" value={position?.lat ?? ""} />
           <input type="hidden" name="lng" value={position?.lng ?? ""} />
         </section>
+
+        <fieldset className={cardClass}>
+          <legend className="sr-only">Tekerlekli sandalye geçebilir mi? İsteğe bağlı</legend>
+          <p aria-hidden="true" className="flex items-baseline justify-between gap-2">
+            <span className="text-base font-semibold text-zinc-900">Tekerlekli sandalye geçebilir mi?</span>
+            <span className="shrink-0 text-sm text-zinc-500">İsteğe bağlı</span>
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {PASSABILITY_CODES.map((code) => (
+              <label
+                key={code}
+                className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border border-zinc-200 bg-white px-3 py-2 transition hover:border-zinc-300 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/60 has-[:checked]:ring-1 has-[:checked]:ring-blue-600 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-600"
+              >
+                <input type="radio" name="passability" value={code} className="size-5 shrink-0 accent-blue-600" />
+                <span>
+                  <span className="block font-medium text-zinc-900">{PASSABILITY[code].label}</span>
+                  <span className="block text-sm text-zinc-600">{PASSABILITY[code].description}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
 
         <section className={cardClass}>
           <label htmlFor="note" className="flex items-baseline justify-between gap-2">

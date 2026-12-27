@@ -19,6 +19,7 @@ export const CONTENT_REPORTS_TO_HIDE = 3;
 
 export const MAX_REPORTS_PER_HOUR = 10;
 export const MAX_CONFIRMATIONS_PER_HOUR = 60;
+export const MAX_COMPLAINTS_PER_HOUR = 10;
 export const MAX_NOTE_LENGTH = 280;
 
 export function temporaryExpiresAt(from: Date): Date {

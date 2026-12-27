@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { z } from "zod";
 import { SignInButton } from "@/components/auth-buttons";
 import { primaryActionClass, secondaryActionClass } from "@/components/page-message";
+import { PassabilityBadge } from "@/components/passability-badge";
 import { StateBadge } from "@/components/state-badge";
 import { formatDate } from "@/lib/format-date";
 import { REMOVED_VOTES_NEEDED } from "@/lib/obstacle-rules";
@@ -53,7 +54,10 @@ async function ObstacleDetails({ params }: { params: Params }) {
           />
         )}
         <div className="space-y-3 p-4 sm:p-6">
-          <StateBadge state={obstacle.state} />
+          <div className="flex flex-wrap gap-2">
+            <StateBadge state={obstacle.state} />
+            {obstacle.passability && <PassabilityBadge value={obstacle.passability} />}
+          </div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-zinc-900">
             <span aria-hidden="true">{type.icon}</span>
             {type.label}
@@ -67,6 +71,11 @@ async function ObstacleDetails({ params }: { params: Params }) {
             <Fact label="Hâlâ orada diyenler">{obstacle.confirmations} kişi</Fact>
             <Fact label="Kaldırıldı diyenler">
               {obstacle.removedVotes} / {REMOVED_VOTES_NEEDED} kişi
+            </Fact>
+            <Fact label="Belediyeye başvuranlar">
+              {obstacle.complaints.firstAt
+                ? `${obstacle.complaints.total} kişi, ilk başvuru ${formatDate(obstacle.complaints.firstAt)}`
+                : "Henüz yok"}
             </Fact>
           </dl>
           <div className="flex flex-wrap gap-3 pt-2">

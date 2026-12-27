@@ -1,6 +1,6 @@
 import { and, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { confirmations, districts, municipalities, obstacles } from "@/db/schema";
+import { complaints, confirmations, districts, municipalities, obstacles } from "@/db/schema";
 import type { LngLat } from "@/db/schema/postgis";
 import {
   countConfirmations,
@@ -11,6 +11,7 @@ import {
   type ObstacleState,
 } from "./obstacle-rules";
 import type { ObstacleType } from "./obstacle-types";
+import type { Passability } from "./passability";
 
 // Points in a small gap between simplified neighbouring boundaries go to the nearest district (about 100 m)
 const NEAREST_DISTRICT_MAX_DEGREES = 0.001;
@@ -31,6 +32,7 @@ export type MapObstacle = {
   lat: number;
   note: string | null;
   photoPath: string | null;
+  passability: Passability | null;
   district: string;
   province: string;
   createdAt: string;
@@ -42,6 +44,7 @@ export type DuplicateObstacle = {
   type: ObstacleType;
   note: string | null;
   photoPath: string | null;
+  passability: Passability | null;
   createdAt: string;
   distanceMeters: number;
   // The user reported it, so they cannot confirm it
@@ -64,6 +67,7 @@ export type ObstacleDetail = {
   type: ObstacleType;
   note: string | null;
   photoPath: string | null;
+  passability: Passability | null;
   address: string | null;
   lng: number;
   lat: number;
@@ -75,6 +79,7 @@ export type ObstacleDetail = {
   isOwn: boolean;
   confirmations: number;
   removedVotes: number;
+  complaints: { total: number; firstAt: string | null; isMine: boolean };
 };
 
 // Returns null for a missing obstacle and for one hidden by moderation
@@ -92,12 +97,19 @@ export async function getObstacle(id: string, userId: string | null): Promise<Ob
     .from(confirmations)
     .where(eq(confirmations.obstacleId, id));
 
+  const sent = await db
+    .select({ userId: complaints.userId, createdAt: complaints.createdAt })
+    .from(complaints)
+    .where(eq(complaints.obstacleId, id))
+    .orderBy(complaints.createdAt);
+
   const { obstacle, district, province, municipality } = row;
   return {
     id: obstacle.id,
     type: obstacle.type,
     note: obstacle.note,
     photoPath: obstacle.photoPath,
+    passability: obstacle.passability,
     address: obstacle.address,
     lng: obstacle.location.lng,
     lat: obstacle.location.lat,
@@ -109,6 +121,11 @@ export async function getObstacle(id: string, userId: string | null): Promise<Ob
     isOwn: userId !== null && obstacle.createdBy === userId,
     confirmations: countConfirmations(answers),
     removedVotes: countRemovedVotes(answers),
+    complaints: {
+      total: sent.length,
+      firstAt: sent[0]?.createdAt.toISOString() ?? null,
+      isMine: userId !== null && sent.some((complaint) => complaint.userId === userId),
+    },
   };
 }
 
@@ -173,6 +190,7 @@ export async function findDuplicates(
       type: obstacles.type,
       note: obstacles.note,
       photoPath: obstacles.photoPath,
+      passability: obstacles.passability,
       createdAt: obstacles.createdAt,
       createdBy: obstacles.createdBy,
       distance,
@@ -217,6 +235,7 @@ export async function listMapObstacles(): Promise<MapObstacle[]> {
       location: obstacles.location,
       note: obstacles.note,
       photoPath: obstacles.photoPath,
+      passability: obstacles.passability,
       expiresAt: obstacles.expiresAt,
       createdAt: obstacles.createdAt,
       district: districts.name,

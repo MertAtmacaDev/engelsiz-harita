@@ -34,6 +34,7 @@ function readFocusId() {
 
 export function ObstacleMapView({ obstacles }: { obstacles: MapObstacle[] }) {
   const [hidden, setHidden] = useState<Set<ObstacleType>>(new Set());
+  const [onlyBlocked, setOnlyBlocked] = useState(false);
   const focusId = useSyncExternalStore(subscribeToNothing, readFocusId, () => null);
 
   const counts = useMemo(() => {
@@ -46,8 +47,13 @@ export function ObstacleMapView({ obstacles }: { obstacles: MapObstacle[] }) {
 
   // The obstacle the user just reported is always shown, even when its type is filtered out
   const visible = useMemo(
-    () => obstacles.filter((obstacle) => !hidden.has(obstacle.type) || obstacle.id === focusId),
-    [obstacles, hidden, focusId],
+    () =>
+      obstacles.filter(
+        (obstacle) =>
+          obstacle.id === focusId ||
+          (!hidden.has(obstacle.type) && (!onlyBlocked || obstacle.passability === "blocked")),
+      ),
+    [obstacles, hidden, onlyBlocked, focusId],
   );
 
   function toggle(type: ObstacleType) {
@@ -67,6 +73,20 @@ export function ObstacleMapView({ obstacles }: { obstacles: MapObstacle[] }) {
       <fieldset className="pointer-events-none absolute inset-x-0 top-0 z-[1000] min-w-0">
         <legend className="sr-only">Engel türüne göre filtrele</legend>
         <div className="no-scrollbar pointer-events-auto flex gap-2 overflow-x-auto px-3 pt-3 pb-2 sm:px-4">
+          <label
+            className={`relative inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border py-1 pr-3.5 pl-3 text-sm font-medium shadow-sm transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-600 ${
+              onlyBlocked ? "border-red-700 bg-red-700 text-white" : "border-zinc-200 bg-white text-zinc-900"
+            }`}
+          >
+            <input
+              type="checkbox"
+              className="sr-only"
+              checked={onlyBlocked}
+              onChange={(event) => setOnlyBlocked(event.target.checked)}
+            />
+            <span aria-hidden="true">{onlyBlocked ? "✓" : "⛔"}</span>
+            Yalnızca geçilemeyen
+          </label>
           {OBSTACLE_TYPE_CODES.map((code) => {
             const type = OBSTACLE_TYPES[code];
             const checked = !hidden.has(code);
@@ -107,7 +127,10 @@ export function ObstacleMapView({ obstacles }: { obstacles: MapObstacle[] }) {
       </p>
 
       <nav aria-label="Diğer sayfalar" className="absolute bottom-2 left-2 z-[1000] flex flex-col items-start gap-1">
-        {/* The header has this link on wider screens */}
+        {/* The header has these two links on wider screens */}
+        <Link href="/liste" className={`${cornerLinkClass} sm:hidden`}>
+          Liste
+        </Link>
         <Link href="/istatistik" className={`${cornerLinkClass} sm:hidden`}>
           İstatistik
         </Link>
@@ -118,8 +141,8 @@ export function ObstacleMapView({ obstacles }: { obstacles: MapObstacle[] }) {
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex flex-col items-center gap-3 px-4 pb-8">
         {obstacles.length === 0 && (
-          // On phones the card is as wide as the screen, the margin keeps it above the zoom buttons
-          <div className="pointer-events-auto w-full max-w-sm rounded-2xl max-sm:mb-7 border border-zinc-200 bg-white/95 p-4 text-center shadow-lg backdrop-blur">
+          // On phones the card is as wide as the screen, the margin keeps it above the buttons in the corners
+          <div className="pointer-events-auto w-full max-w-sm rounded-2xl max-sm:mb-28 border border-zinc-200 bg-white/95 p-4 text-center shadow-lg backdrop-blur">
             <p className="font-semibold text-zinc-900">Henüz bildirilmiş engel yok</p>
             <p className="mt-1 text-sm text-zinc-600">
               Kaldırımda bir engel gördüğünüzde fotoğrafını çekin, ilk bildiren siz olun.

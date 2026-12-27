@@ -9,6 +9,7 @@ import path from "node:path";
 import postgres from "postgres";
 import sharp from "sharp";
 import { OBSTACLE_TYPES, type ObstacleType } from "../src/lib/obstacle-types.ts";
+import type { Passability } from "../src/lib/passability.ts";
 
 const databaseUrl = new URL(process.env.DATABASE_URL!);
 if (!["localhost", "127.0.0.1"].includes(databaseUrl.hostname)) {
@@ -24,21 +25,24 @@ type Sample = {
   hoursAgo: number;
   stillThere?: number;
   removed?: number;
+  passability?: Passability;
+  // Days ago, one per user who complained to the municipality
+  complaints?: number[];
 };
 
 const DAY = 24;
 const SAMPLES: Sample[] = [
-  { type: "no_ramp", lat: 39.92052, lng: 32.85375, note: "Yaya geçidinin sonunda rampa yok", hoursAgo: 12 * DAY, stillThere: 3 },
-  { type: "broken_pavement", lat: 39.91874, lng: 32.85452, note: "Parke taşları çökmüş, su birikiyor", hoursAgo: 9 * DAY, stillThere: 2 },
+  { type: "no_ramp", lat: 39.92052, lng: 32.85375, note: "Yaya geçidinin sonunda rampa yok", hoursAgo: 12 * DAY, stillThere: 3, passability: "blocked", complaints: [10, 6, 2] },
+  { type: "broken_pavement", lat: 39.91874, lng: 32.85452, note: "Parke taşları çökmüş, su birikiyor", hoursAgo: 9 * DAY, stillThere: 2, passability: "narrow", complaints: [4] },
   { type: "pole_sign", lat: 39.92178, lng: 32.85528, note: "Tabela kaldırımın ortasında", hoursAgo: 20 * DAY, stillThere: 1 },
-  { type: "parked_vehicle", lat: 39.91962, lng: 32.85645, note: "Araç kaldırımı tamamen kapatmış", hoursAgo: 2, stillThere: 1 },
+  { type: "parked_vehicle", lat: 39.91962, lng: 32.85645, note: "Araç kaldırımı tamamen kapatmış", hoursAgo: 2, stillThere: 1, passability: "blocked" },
   { type: "parked_vehicle", lat: 39.92241, lng: 32.85301, note: "Dükkân önünde park etmiş araç", hoursAgo: 9 },
   { type: "construction", lat: 39.91795, lng: 32.85238, note: "Kazı var, geçiş yolu bırakılmamış", hoursAgo: 4 },
-  { type: "stairs", lat: 39.91698, lng: 32.85571, note: "Üç basamak var, rampa yok", hoursAgo: 40 * DAY, stillThere: 2 },
+  { type: "stairs", lat: 39.91698, lng: 32.85571, note: "Üç basamak var, rampa yok", hoursAgo: 40 * DAY, stillThere: 2, passability: "blocked" },
   { type: "no_ramp", lat: 39.92318, lng: 32.85689, note: "Kavşakta kaldırım yüksek", hoursAgo: 5 * DAY, removed: 2 },
-  { type: "broken_pavement", lat: 39.92409, lng: 32.85436, note: "Kaldırım onarılmış", hoursAgo: 15 * DAY, stillThere: 1, removed: 3 },
+  { type: "broken_pavement", lat: 39.92409, lng: 32.85436, note: "Kaldırım onarılmış", hoursAgo: 15 * DAY, stillThere: 1, removed: 3, passability: "narrow", complaints: [12, 11] },
   { type: "other", lat: 39.91911, lng: 32.85127, note: "Çöp konteyneri geçişi daraltıyor", hoursAgo: 3 * DAY },
-  { type: "no_ramp", lat: 40.98995, lng: 29.02905, note: "Durağın yanında rampa yok", hoursAgo: 8 * DAY, stillThere: 2 },
+  { type: "no_ramp", lat: 40.98995, lng: 29.02905, note: "Durağın yanında rampa yok", hoursAgo: 8 * DAY, stillThere: 2, passability: "blocked", complaints: [3] },
   { type: "pole_sign", lat: 40.98812, lng: 29.02741, note: "Büyük saksılar yolu daraltıyor", hoursAgo: 6 * DAY },
   { type: "broken_pavement", lat: 38.41889, lng: 27.12871, note: "Kaldırım kenarı kırılmış", hoursAgo: 35 * DAY, stillThere: 1 },
 ];
@@ -90,19 +94,23 @@ try {
     }
 
     for (const [index, sample] of SAMPLES.entries()) {
-      const { type, lat, lng, note, hoursAgo, stillThere = 0, removed = 0 } = sample;
+      const { type, lat, lng, note, hoursAgo, stillThere = 0, removed = 0, passability = null, complaints = [] } = sample;
       const { isTemporary } = OBSTACLE_TYPES[type];
       const createdAt = new Date(Date.now() - hoursAgo * 60 * 60 * 1000);
       const isResolved = removed >= VOTERS.length;
       await drawPhoto(index, type);
       await sql`
-        insert into obstacles (id, type, note, location, district_id, photo_path, is_temporary, status, expires_at, resolved_at, created_by, created_at)
-        select ${obstacleId(index)}, ${type}, ${`Örnek kayıt: ${note}`}, ${`SRID=4326;POINT(${lng} ${lat})`}, d.id, ${photoName(index)},
+        insert into obstacles (id, type, note, passability, location, district_id, photo_path, is_temporary, status, expires_at, resolved_at, created_by, created_at)
+        select ${obstacleId(index)}, ${type}, ${`Örnek kayıt: ${note}`}, ${passability}, ${`SRID=4326;POINT(${lng} ${lat})`}, d.id, ${photoName(index)},
                ${isTemporary}, ${isResolved ? "resolved" : "active"},
                ${isTemporary ? new Date(createdAt.getTime() + DAY * 60 * 60 * 1000) : null},
                ${isResolved ? new Date() : null}, 'demo-1', ${createdAt}
         from districts d where ST_Covers(d.boundary, ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)) limit 1
       `;
+      for (const [order, daysAgo] of complaints.entries()) {
+        await sql`insert into complaints (obstacle_id, user_id, created_at)
+                  values (${obstacleId(index)}, ${VOTERS[order]}, ${new Date(Date.now() - daysAgo * DAY * 60 * 60 * 1000)})`;
+      }
       const answer = async (userId: string, isThere: boolean, minutesAgo: number) =>
         sql`insert into confirmations (obstacle_id, user_id, still_there, created_at)
             values (${obstacleId(index)}, ${userId}, ${isThere}, ${new Date(Date.now() - minutesAgo * 60 * 1000)})`;

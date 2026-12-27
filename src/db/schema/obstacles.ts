@@ -12,12 +12,14 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { OBSTACLE_TYPE_CODES } from "../../lib/obstacle-types.ts";
+import { PASSABILITY_CODES } from "../../lib/passability.ts";
 import { users } from "./auth.ts";
 import { districts } from "./places.ts";
 import { geographyPoint } from "./postgis.ts";
 
 export const obstacleTypeEnum = pgEnum("obstacle_type", OBSTACLE_TYPE_CODES);
 export const obstacleStatusEnum = pgEnum("obstacle_status", ["active", "resolved"]);
+export const passabilityEnum = pgEnum("passability", PASSABILITY_CODES);
 export const reportReasonEnum = pgEnum("report_reason", [
   "personal_data",
   "inappropriate",
@@ -32,6 +34,8 @@ export const obstacles = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     type: obstacleTypeEnum("type").notNull(),
     note: text("note"),
+    // null when the reporter did not say
+    passability: passabilityEnum("passability"),
     location: geographyPoint("location").notNull(),
     // Filled in the background after the obstacle is saved
     address: text("address"),
@@ -112,6 +116,25 @@ export const contentReports = pgTable(
   ],
 );
 
+// Users who say they sent the complaint text to the municipality
+export const complaints = pgTable(
+  "complaints",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    obstacleId: uuid("obstacle_id")
+      .notNull()
+      .references(() => obstacles.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    unique("complaints_obstacle_id_user_id_unique").on(table.obstacleId, table.userId),
+    index("complaints_user_id_created_at_idx").on(table.userId, table.createdAt),
+  ],
+);
+
 export const obstaclesRelations = relations(obstacles, ({ one, many }) => ({
   district: one(districts, {
     fields: [obstacles.districtId],
@@ -123,6 +146,18 @@ export const obstaclesRelations = relations(obstacles, ({ one, many }) => ({
   }),
   confirmations: many(confirmations),
   contentReports: many(contentReports),
+  complaints: many(complaints),
+}));
+
+export const complaintsRelations = relations(complaints, ({ one }) => ({
+  obstacle: one(obstacles, {
+    fields: [complaints.obstacleId],
+    references: [obstacles.id],
+  }),
+  user: one(users, {
+    fields: [complaints.userId],
+    references: [users.id],
+  }),
 }));
 
 export const confirmationsRelations = relations(confirmations, ({ one }) => ({

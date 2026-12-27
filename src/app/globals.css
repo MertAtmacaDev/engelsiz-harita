@@ -51,6 +51,18 @@ body {
   border-style: dashed;
 }
 
+/* A small sign on obstacles nobody in a wheelchair can pass */
+.obstacle-marker {
+  position: relative;
+}
+.obstacle-marker--blocked::after {
+  content: "⛔";
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  font-size: 17px;
+}
+
 .location-pin {
   display: block;
   filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
+import { SignInButton } from "@/components/auth-buttons";
 import { textLinkClass } from "@/components/legal-page";
 import { secondaryActionClass } from "@/components/page-message";
 import { complaintSubject, complaintText } from "@/lib/complaint";
@@ -13,6 +14,7 @@ import { OBSTACLE_TYPES } from "@/lib/obstacle-types";
 import { getObstacle } from "@/lib/obstacles";
 import { getCurrentUser } from "@/lib/session";
 import { CopyText } from "./copy-text";
+import { SentButton } from "./sent-button";
 
 export const metadata: Metadata = {
   title: "Belediyeye bildir · Engelsiz Harita",
@@ -53,6 +55,7 @@ async function Complaint({ params }: { params: PageProps<"/engel/[id]/sikayet">[
     reportedOn: formatDate(obstacle.createdAt),
     today: formatDate(new Date().toISOString()),
     confirmations: obstacle.confirmations,
+    passability: obstacle.passability,
   });
   const mailto = `mailto:${municipality.email}?subject=${encodeURIComponent(complaintSubject(type.label))}&body=${encodeURIComponent(text)}`;
   const hasContact = Boolean(municipality.email || municipality.webFormUrl);
@@ -123,6 +126,23 @@ async function Complaint({ params }: { params: PageProps<"/engel/[id]/sikayet">[
             </a>
           )}
         </div>
+      </section>
+
+      <section
+        aria-labelledby="sent-title"
+        className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-6"
+      >
+        <h2 id="sent-title" className="text-lg font-semibold text-zinc-900">
+          Başvurunuzu yaptınız mı?
+        </h2>
+        <p className="mt-1 mb-3 text-zinc-700">
+          Kaydederseniz bu engel için kaç kişinin başvurduğu görünür. Adınız gösterilmez.
+        </p>
+        {user ? (
+          <SentButton obstacleId={obstacle.id} isSent={obstacle.complaints.isMine} />
+        ) : (
+          <SignInButton callbackURL={`/engel/${obstacle.id}/sikayet`} />
+        )}
       </section>
     </div>
   );

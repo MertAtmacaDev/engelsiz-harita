@@ -7,18 +7,30 @@ const numberClass = "border-b border-zinc-200 px-3 py-2.5 text-right tabular-num
 export function StatisticsSummary({ statistics }: { statistics: Statistics }) {
   const facts = [
     { label: "Bildirilen engel", value: statistics.total },
-    { label: "Kaldırılan engel", value: statistics.resolved },
     { label: "Hâlâ orada yanıtı", value: statistics.confirmations },
+    { label: "Belediyeye başvurulan engel", value: statistics.complained },
+    { label: "Kaldırılan engel", value: statistics.resolved },
   ];
   return (
-    <dl className="grid grid-cols-3 gap-3">
-      {facts.map(({ label, value }) => (
-        <div key={label} className="flex flex-col-reverse justify-end rounded-2xl border border-zinc-200 bg-white p-3 sm:p-4">
-          <dt className="text-sm text-zinc-600">{label}</dt>
-          <dd className="text-2xl font-semibold tabular-nums text-zinc-900 sm:text-3xl">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <div>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 print:grid-cols-4">
+        {facts.map(({ label, value }) => (
+          <div
+            key={label}
+            className="flex flex-col-reverse justify-end rounded-2xl border border-zinc-200 bg-white p-3 sm:p-4"
+          >
+            <dt className="text-sm text-zinc-600">{label}</dt>
+            <dd className="text-2xl font-semibold tabular-nums text-zinc-900 sm:text-3xl">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {statistics.complained > 0 && (
+        <p className="mt-3 text-zinc-700">
+          Başvuru yapılan {statistics.complained} engelden {statistics.resolvedAfterComplaint} tanesi başvurudan sonra
+          kaldırıldı.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -65,6 +77,7 @@ export function DistrictTable({ rows }: { rows: Statistics["byDistrict"] }) {
           <th scope="col" className={cellClass}>İl</th>
           <th scope="col" className={cellClass}>İlçe</th>
           <th scope="col" className={numberClass}>Bildirilen</th>
+          <th scope="col" className={numberClass}>Başvurulan</th>
           <th scope="col" className={numberClass}>Kaldırılan</th>
         </tr>
       </thead>
@@ -74,6 +87,7 @@ export function DistrictTable({ rows }: { rows: Statistics["byDistrict"] }) {
             <td className={cellClass}>{row.province}</td>
             <th scope="row" className={`${cellClass} font-normal`}>{row.district}</th>
             <td className={numberClass}>{row.total}</td>
+            <td className={numberClass}>{row.complained}</td>
             <td className={numberClass}>{row.resolved}</td>
           </tr>
         ))}

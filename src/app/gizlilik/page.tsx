@@ -45,8 +45,9 @@ export default function PrivacyPolicyPage() {
 
       <LegalSection title="Konumunuz">
         <p>
-          Konumunuz yalnızca bildirim formunda ve tarayıcınızda izin verirseniz okunur. Siz &quot;Gönder&quot;e basmadan
-          sunucumuza gönderilmez. Kaydedilen, sizin hareketleriniz değil haritada işaretlediğiniz engelin yeridir.
+          Konumunuz yalnızca tarayıcınızda izin verirseniz okunur. Haritadaki &quot;Konumuma git&quot; düğmesi ve listedeki
+          yakınlık sıralaması cihazınızda çalışır, konumunuz bunlar için sunucumuza gönderilmez. Bildirim formunda ise siz
+          &quot;Gönder&quot;e basmadan hiçbir şey gönderilmez. Kaydedilen, sizin hareketleriniz değil haritada işaretlediğiniz engelin yeridir.
         </p>
       </LegalSection>
 

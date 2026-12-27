@@ -14,12 +14,20 @@ export function SiteHeader() {
         <BrandMark />
         Engelsiz Harita
       </Link>
-      <Link
-        href="/istatistik"
-        className="mr-auto hidden min-h-11 items-center rounded-full px-3 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:inline-flex"
-      >
-        İstatistik
-      </Link>
+      <nav aria-label="Sayfalar" className="mr-auto hidden sm:flex">
+        {[
+          { href: "/liste", label: "Liste" },
+          { href: "/istatistik", label: "İstatistik" },
+        ].map(({ href, label }) => (
+          <Link
+            key={href}
+            href={href}
+            className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
       {/* The session is read per request, so it streams in after the static shell */}
       <Suspense fallback={<div className="h-11 w-28" aria-hidden="true" />}>
         <UserMenu />

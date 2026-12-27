@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { PassabilityBadge } from "@/components/passability-badge";
 import { formatDate } from "@/lib/format-date";
 import { OBSTACLE_TYPES } from "@/lib/obstacle-types";
 import type { DuplicateObstacle } from "@/lib/obstacles";
@@ -159,6 +160,7 @@ function DuplicateDetails({ obstacle }: { obstacle: DuplicateObstacle }) {
           {type.label}
         </p>
         {obstacle.note && <p className="text-zinc-800">{obstacle.note}</p>}
+        {obstacle.passability && <PassabilityBadge value={obstacle.passability} />}
         <p className="text-sm text-zinc-600">
           {distanceText(obstacle.distanceMeters)}, {formatDate(obstacle.createdAt)} tarihinde{" "}
           {obstacle.isOwn ? "siz bildirdiniz. Kendi bildiriminizi doğrulayamazsınız." : "bildirildi."}

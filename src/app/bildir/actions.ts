@@ -10,6 +10,7 @@ import { fillAddress } from "@/lib/geocode";
 import { MAX_NOTE_LENGTH, MAX_REPORTS_PER_HOUR, temporaryExpiresAt } from "@/lib/obstacle-rules";
 import { OBSTACLE_TYPE_CODES, OBSTACLE_TYPES } from "@/lib/obstacle-types";
 import { countReportsInLastHour, type DuplicateObstacle, findDistrictId, findDuplicates } from "@/lib/obstacles";
+import { PASSABILITY_CODES } from "@/lib/passability";
 import { PHOTO_REQUIRED, photoProblem } from "@/lib/photo-rules";
 import { PhotoError, savePhoto } from "@/lib/photos";
 import { isPrivacyAccepted } from "@/lib/privacy";
@@ -39,6 +40,7 @@ const placeSchema = z.object({
 });
 
 const detailsSchema = z.object({
+  passability: z.enum(PASSABILITY_CODES, { error: "Geçiş durumunu listeden seçin." }).nullable(),
   photo: z.instanceof(File, { error: PHOTO_REQUIRED }).superRefine((file, context) => {
     const message = photoProblem(file);
     if (message) context.addIssue({ code: "custom", message });
@@ -109,9 +111,10 @@ export async function reportObstacle(formData: FormData): Promise<ReportState> {
   const parsed = detailsSchema.safeParse({
     photo: formData.get("photo"),
     note: formData.get("note") ?? undefined,
+    passability: formData.get("passability"),
   });
   if (!parsed.success) return failure(parsed.error.issues[0].message);
-  const { photo, note } = parsed.data;
+  const { photo, note, passability } = parsed.data;
 
   let photoPath: string;
   try {
@@ -127,6 +130,7 @@ export async function reportObstacle(formData: FormData): Promise<ReportState> {
     .values({
       type: place.type,
       note,
+      passability,
       location: place.location,
       districtId: place.districtId,
       photoPath,

@@ -12,6 +12,7 @@ const input: ComplaintInput = {
   reportedOn: "20 Aralık 2026",
   today: "27 Aralık 2026",
   confirmations: 4,
+  passability: null,
 };
 
 describe("complaintText", () => {
@@ -38,6 +39,12 @@ describe("complaintText", () => {
 
   it("does not write a single confirmation as a number", () => {
     expect(complaintText({ ...input, confirmations: 1 })).toContain("başka bir kişi tarafından doğrulanmıştır");
+  });
+
+  it("says whether a wheelchair can pass, but only when it is known", () => {
+    expect(complaintText({ ...input, passability: "blocked" })).toContain("geçişine tamamen kapalıdır");
+    expect(complaintText({ ...input, passability: "narrow" })).toContain("ancak güçlükle");
+    expect(complaintText(input)).not.toContain("tekerlekli sandalye geçişine");
   });
 
   it("explains the effect differently for every type", () => {

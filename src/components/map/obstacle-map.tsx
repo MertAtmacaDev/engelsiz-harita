@@ -5,21 +5,23 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Marker, Popup, useMap, useMapEvents } from "react-leaflet";
 import type { MapObstacle } from "@/lib/obstacles";
+import { PassabilityBadge } from "@/components/passability-badge";
 import { formatDate } from "@/lib/format-date";
 import { OBSTACLE_TYPES, type ObstacleType } from "@/lib/obstacle-types";
+import { LocateButton } from "./locate-button";
 import { TURKEY_BOUNDS } from "./map-constants";
 import { TurkeyMap } from "./turkey-map";
 
 const iconCache = new Map<string, L.DivIcon>();
 
-function obstacleIcon(type: ObstacleType, faded: boolean): L.DivIcon {
-  const key = `${type}-${faded}`;
+function obstacleIcon(type: ObstacleType, faded: boolean, blocked: boolean): L.DivIcon {
+  const key = `${type}-${faded}-${blocked}`;
   let icon = iconCache.get(key);
   if (!icon) {
     const { icon: symbol, color } = OBSTACLE_TYPES[type];
     icon = L.divIcon({
       className: "",
-      html: `<span class="obstacle-marker${faded ? " obstacle-marker--faded" : ""}" style="--marker-color:${color}">${symbol}</span>`,
+      html: `<span class="obstacle-marker${faded ? " obstacle-marker--faded" : ""}${blocked ? " obstacle-marker--blocked" : ""}" style="--marker-color:${color}">${symbol}</span>`,
       iconSize: [44, 44],
       iconAnchor: [22, 22],
       popupAnchor: [0, -22],
@@ -84,13 +86,15 @@ export default function ObstacleMap({ obstacles, focusId }: Props) {
     () =>
       obstacles.map((obstacle) => {
         const type = OBSTACLE_TYPES[obstacle.type];
+        const isBlocked = obstacle.passability === "blocked";
+        const name = isBlocked ? `${type.label}, geçilemiyor` : type.label;
         return (
           <Marker
             key={obstacle.id}
             position={[obstacle.lat, obstacle.lng]}
-            icon={obstacleIcon(obstacle.type, obstacle.isFaded)}
-            title={type.label}
-            alt={type.label}
+            icon={obstacleIcon(obstacle.type, obstacle.isFaded, isBlocked)}
+            title={name}
+            alt={name}
             ref={(marker) => {
               if (marker) markerRefs.current.set(obstacle.id, marker);
               else markerRefs.current.delete(obstacle.id);
@@ -116,6 +120,7 @@ export default function ObstacleMap({ obstacles, focusId }: Props) {
                     {type.label}
                   </p>
                   {obstacle.note && <p className="text-zinc-800">{obstacle.note}</p>}
+                  {obstacle.passability && <PassabilityBadge value={obstacle.passability} />}
                   {obstacle.isFaded && (
                     <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[13px] font-medium text-amber-900">
                       6 saatten uzun süredir doğrulanmadı, kaldırılmış olabilir.
@@ -145,6 +150,7 @@ export default function ObstacleMap({ obstacles, focusId }: Props) {
   return (
     <TurkeyMap bounds={TURKEY_BOUNDS} className="absolute inset-0" scrollWheelZoom>
       <PopupCloseLabel />
+      <LocateButton />
       {markers}
       {/* After the markers, so their popups exist when it runs */}
       <InitialView obstacles={obstacles} focusId={focusId} openPopup={openPopup} />

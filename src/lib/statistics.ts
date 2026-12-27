@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { confirmations, districts, obstacles } from "@/db/schema";
+import { complaints, confirmations, districts, obstacles } from "@/db/schema";
 import { obstacleState, type ObstacleState } from "./obstacle-rules";
 import type { ObstacleType } from "./obstacle-types";
 
@@ -10,11 +10,20 @@ export type Statistics = {
   total: number;
   resolved: number;
   confirmations: number;
+  // Obstacles somebody complained about to the municipality
+  complained: number;
+  // ...and that were removed after the first complaint
+  resolvedAfterComplaint: number;
   byType: { type: ObstacleType; total: number; resolved: number }[];
-  byDistrict: { province: string; district: string; total: number; resolved: number }[];
+  byDistrict: { province: string; district: string; total: number; complained: number; resolved: number }[];
 };
 
 const resolvedCount = sql<number>`count(*) filter (where ${obstacles.status} = 'resolved')`.mapWith(Number);
+
+const firstComplaint = sql`(select min(${complaints.createdAt}) from ${complaints} where ${complaints.obstacleId} = ${obstacles.id})`;
+const complainedCount = sql<number>`count(*) filter (where ${firstComplaint} is not null)`.mapWith(Number);
+const resolvedAfterComplaintCount =
+  sql<number>`count(*) filter (where ${obstacles.resolvedAt} > ${firstComplaint})`.mapWith(Number);
 
 // Obstacles hidden by moderation are not counted
 function reportedWithin({ province, from, to }: StatisticsFilter): SQL | undefined {
@@ -28,7 +37,7 @@ function reportedWithin({ province, from, to }: StatisticsFilter): SQL | undefin
 
 export async function getStatistics(filter: StatisticsFilter): Promise<Statistics> {
   const where = reportedWithin(filter);
-  const [byType, byDistrict, [answers]] = await Promise.all([
+  const [byType, byDistrict, [answers], [results]] = await Promise.all([
     db
       .select({ type: obstacles.type, total: count(), resolved: resolvedCount })
       .from(obstacles)
@@ -37,7 +46,7 @@ export async function getStatistics(filter: StatisticsFilter): Promise<Statistic
       .groupBy(obstacles.type)
       .orderBy(desc(count()), asc(obstacles.type)),
     db
-      .select({ province: districts.province, district: districts.name, total: count(), resolved: resolvedCount })
+      .select({ province: districts.province, district: districts.name, total: count(), complained: complainedCount, resolved: resolvedCount })
       .from(obstacles)
       .innerJoin(districts, eq(obstacles.districtId, districts.id))
       .where(where)
@@ -49,12 +58,19 @@ export async function getStatistics(filter: StatisticsFilter): Promise<Statistic
       .innerJoin(obstacles, eq(confirmations.obstacleId, obstacles.id))
       .innerJoin(districts, eq(obstacles.districtId, districts.id))
       .where(and(where, eq(confirmations.stillThere, true))),
+    db
+      .select({ resolvedAfterComplaint: resolvedAfterComplaintCount })
+      .from(obstacles)
+      .innerJoin(districts, eq(obstacles.districtId, districts.id))
+      .where(where),
   ]);
 
   return {
     total: byType.reduce((sum, row) => sum + row.total, 0),
     resolved: byType.reduce((sum, row) => sum + row.resolved, 0),
     confirmations: answers.value,
+    complained: byDistrict.reduce((sum, row) => sum + row.complained, 0),
+    resolvedAfterComplaint: results.resolvedAfterComplaint,
     byType,
     byDistrict,
   };

@@ -36,7 +36,7 @@ export default function PrivacyNoticePage() {
           </li>
           <li>
             <strong>Yanıtlarınız:</strong> bir engel için verdiğiniz &quot;Hâlâ orada&quot; ve &quot;Kaldırıldı&quot; yanıtları,
-            uygunsuz içerik bildirimleriniz ve zamanları. Haritanın güncel ve güvenilir kalması için işlenir. Hukuki sebep: sözleşmenin kurulması ve ifası (KVKK m. 5/2-c).
+            belediyeye başvurduğunuza ilişkin kaydınız, uygunsuz içerik bildirimleriniz ve zamanları. Haritanın güncel ve güvenilir kalması için işlenir. Hukuki sebep: sözleşmenin kurulması ve ifası (KVKK m. 5/2-c).
           </li>
           <li>
             <strong>Oturum bilgileri:</strong> giriş yaptığınız cihazın IP adresi, tarayıcı bilgisi ve oturum zamanı.
