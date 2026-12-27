@@ -8,12 +8,16 @@ Kaldırımdaki engelleri (kaldırıma park etmiş araç, rampa eksikliği, bozuk
 
 - **Harita:** Engeller türüne göre ikonla gösterilir ve filtrelenir. Haritaya bakmak için giriş gerekmez.
 - **Bildirim:** Fotoğraf, tür, gönder. Konum otomatik alınır, pin haritada düzeltilebilir. 25 m içinde aynı türde engel varsa önce o gösterilir.
+- **Geçiş durumu:** Bildirirken tekerlekli sandalyenin geçip geçemediği seçilebilir, haritada yalnızca geçilemeyen yerler gösterilebilir.
+- **Konumuma git ve engel listesi:** Yakındaki engeller harita kullanmadan, uzaklığa göre sıralı okunabilir. Konum sunucuya gönderilmez.
 - **Topluluk doğrulaması:** "Hâlâ orada" ve "Kaldırıldı" yanıtları. 3 farklı kişi "kaldırıldı" derse engel haritadan kalkar. Park etmiş araç ve inşaat 24 saat doğrulanmazsa kendiliğinden gizlenir.
-- **Belediyeye bildirim:** Belediye adı, adres, koordinat ve doğrulama sayısıyla hazır şikâyet metni, CİMER bağlantısı, park etmiş araç için 155 yönlendirmesi.
+- **Belediyeye bildirim:** Belediye adı, adres, koordinat ve doğrulama sayısıyla hazır şikâyet metni, CİMER bağlantısı, park etmiş araç için 155 yönlendirmesi. Başvuranlar kaydedilir, kaç kişinin başvurduğu görünür.
 - **İstatistik ve aylık rapor:** İl, ilçe ve türe göre sayılar, yazdırılabilen ya da PDF olarak kaydedilebilen aylık rapor.
 - **Moderasyon ve gizlilik:** Uygunsuz içerik bildirimi, yönetici sayfası, fotoğraf meta verisinin silinmesi, hesap silme.
 
 ![Engel ayrıntısı ve şikâyet metni](docs/mobil-engel.webp)
+
+![Geçiş durumu, konum ve yakındaki engeller listesi](docs/mobil-liste.webp)
 
 Ekran görüntülerindeki kayıtlar örnek veridir.
 
@@ -67,7 +71,7 @@ npm run lint
 npm run build
 ```
 
-Testler süre, oy, şikâyet metni ve rapor ayı kurallarını kapsar.
+Testler süre, oy, şikâyet metni, uzaklık ve rapor ayı kurallarını kapsar.
 
 ## Veri kaynakları
 
