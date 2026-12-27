@@ -1,8 +1,15 @@
 import { and, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { districts, obstacles } from "@/db/schema";
+import { confirmations, districts, municipalities, obstacles } from "@/db/schema";
 import type { LngLat } from "@/db/schema/postgis";
-import { DUPLICATE_RADIUS_METERS, isFaded } from "./obstacle-rules";
+import {
+  countConfirmations,
+  countRemovedVotes,
+  DUPLICATE_RADIUS_METERS,
+  isFaded,
+  obstacleState,
+  type ObstacleState,
+} from "./obstacle-rules";
 import type { ObstacleType } from "./obstacle-types";
 
 // Points in a small gap between simplified neighbouring boundaries go to the nearest district (about 100 m)
@@ -40,6 +47,97 @@ export type DuplicateObstacle = {
   // The user reported it, so they cannot confirm it
   isOwn: boolean;
 };
+
+export type OwnReport = {
+  id: string;
+  type: ObstacleType;
+  note: string | null;
+  photoPath: string | null;
+  district: string;
+  province: string;
+  createdAt: string;
+  state: ObstacleState;
+};
+
+export type ObstacleDetail = {
+  id: string;
+  type: ObstacleType;
+  note: string | null;
+  photoPath: string | null;
+  address: string | null;
+  lng: number;
+  lat: number;
+  district: string;
+  province: string;
+  municipality: { name: string; email: string | null; webFormUrl: string | null };
+  createdAt: string;
+  state: ObstacleState;
+  isOwn: boolean;
+  confirmations: number;
+  removedVotes: number;
+};
+
+// Returns null for a missing obstacle and for one hidden by moderation
+export async function getObstacle(id: string, userId: string | null): Promise<ObstacleDetail | null> {
+  const [row] = await db
+    .select({ obstacle: obstacles, district: districts.name, province: districts.province, municipality: municipalities })
+    .from(obstacles)
+    .innerJoin(districts, eq(obstacles.districtId, districts.id))
+    .innerJoin(municipalities, eq(districts.municipalityId, municipalities.id))
+    .where(and(eq(obstacles.id, id), eq(obstacles.isHidden, false)));
+  if (!row) return null;
+
+  const answers = await db
+    .select({ userId: confirmations.userId, stillThere: confirmations.stillThere, createdAt: confirmations.createdAt })
+    .from(confirmations)
+    .where(eq(confirmations.obstacleId, id));
+
+  const { obstacle, district, province, municipality } = row;
+  return {
+    id: obstacle.id,
+    type: obstacle.type,
+    note: obstacle.note,
+    photoPath: obstacle.photoPath,
+    address: obstacle.address,
+    lng: obstacle.location.lng,
+    lat: obstacle.location.lat,
+    district,
+    province,
+    municipality: { name: municipality.name, email: municipality.email, webFormUrl: municipality.webFormUrl },
+    createdAt: obstacle.createdAt.toISOString(),
+    state: obstacleState(obstacle, new Date()),
+    isOwn: userId !== null && obstacle.createdBy === userId,
+    confirmations: countConfirmations(answers),
+    removedVotes: countRemovedVotes(answers),
+  };
+}
+
+export async function listOwnReports(userId: string): Promise<OwnReport[]> {
+  const rows = await db
+    .select({
+      id: obstacles.id,
+      type: obstacles.type,
+      note: obstacles.note,
+      photoPath: obstacles.photoPath,
+      status: obstacles.status,
+      isHidden: obstacles.isHidden,
+      expiresAt: obstacles.expiresAt,
+      createdAt: obstacles.createdAt,
+      district: districts.name,
+      province: districts.province,
+    })
+    .from(obstacles)
+    .innerJoin(districts, eq(obstacles.districtId, districts.id))
+    .where(eq(obstacles.createdBy, userId))
+    .orderBy(desc(obstacles.createdAt));
+
+  const now = new Date();
+  return rows.map(({ status, isHidden, expiresAt, createdAt, ...rest }) => ({
+    ...rest,
+    createdAt: createdAt.toISOString(),
+    state: obstacleState({ status, isHidden, expiresAt }, now),
+  }));
+}
 
 export async function findDistrictId({ lng, lat }: LngLat): Promise<number | null> {
   const point = sql`ST_SetSRID(ST_MakePoint(${lng}::float8, ${lat}::float8), 4326)`;

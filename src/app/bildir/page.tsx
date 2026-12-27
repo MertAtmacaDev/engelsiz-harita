@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { SignInButton } from "@/components/auth-buttons";
 import { BrandMark } from "@/components/brand-mark";
 import { textLinkClass } from "@/components/legal-page";
-import { auth } from "@/lib/auth";
 import { isPrivacyAccepted, PRIVACY_NOTICE_PATH } from "@/lib/privacy";
+import { getCurrentUser } from "@/lib/session";
 import { ReportForm } from "./report-form";
 
 export const metadata: Metadata = {
@@ -39,9 +38,9 @@ export default function ReportPage() {
 }
 
 async function ReportGate() {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const user = await getCurrentUser();
 
-  if (!session) {
+  if (!user) {
     return (
       <div className="rounded-2xl border border-zinc-200 bg-white p-6 text-center shadow-sm sm:p-8">
         <BrandMark className="mx-auto size-12" />
@@ -69,5 +68,5 @@ async function ReportGate() {
     );
   }
 
-  return <ReportForm privacyAccepted={isPrivacyAccepted(session.user.privacyAcceptedAt)} />;
+  return <ReportForm privacyAccepted={isPrivacyAccepted(user.privacyAcceptedAt)} />;
 }

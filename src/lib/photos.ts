@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 
@@ -51,4 +51,9 @@ export async function readPhoto(name: string): Promise<Uint8Array<ArrayBuffer> |
   } catch {
     return null;
   }
+}
+
+export async function deletePhoto(name: string): Promise<void> {
+  if (!isPhotoName(name)) return;
+  await rm(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ uploadDir(), name), { force: true });
 }

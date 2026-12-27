@@ -35,8 +35,8 @@ export default function PrivacyNoticePage() {
             sözleşmenin kurulması ve ifası (KVKK m. 5/2-c).
           </li>
           <li>
-            <strong>Doğrulamalarınız:</strong> bir engel için verdiğiniz &quot;Hâlâ orada&quot; yanıtı ve zamanı. Haritanın
-            güncel kalması için işlenir. Hukuki sebep: sözleşmenin kurulması ve ifası (KVKK m. 5/2-c).
+            <strong>Yanıtlarınız:</strong> bir engel için verdiğiniz &quot;Hâlâ orada&quot; ve &quot;Kaldırıldı&quot; yanıtları,
+            uygunsuz içerik bildirimleriniz ve zamanları. Haritanın güncel ve güvenilir kalması için işlenir. Hukuki sebep: sözleşmenin kurulması ve ifası (KVKK m. 5/2-c).
           </li>
           <li>
             <strong>Oturum bilgileri:</strong> giriş yaptığınız cihazın IP adresi, tarayıcı bilgisi ve oturum zamanı.
@@ -70,7 +70,9 @@ export default function PrivacyNoticePage() {
           </li>
           <li>
             <strong>OpenStreetMap:</strong> harita görüntüleri tarayıcınıza doğrudan OpenStreetMap sunucularından gelir.
-            Bu sırada IP adresiniz ve baktığınız harita bölgesi yurt dışındaki bu sunuculara iletilir.
+            Bu sırada IP adresiniz ve baktığınız harita bölgesi yurt dışındaki bu sunuculara iletilir. Engelin adresini
+            bulmak için koordinatı da OpenStreetMap&apos;in adres servisine (Nominatim) gönderilir, ama kimin bildirdiği
+            gönderilmez.
           </li>
         </ul>
         <p>Verileriniz satılmaz ve reklam amacıyla kimseyle paylaşılmaz. Yetkili kurumların kanuna dayanan talepleri saklıdır.</p>

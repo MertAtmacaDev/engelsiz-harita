@@ -7,10 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "vitest run",
     "db:up": "docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db",
     "db:down": "docker compose -f compose.yaml -f compose.dev.yaml down",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:set-admin": "node --env-file=.env --no-warnings scripts/set-admin.ts",
+    "db:seed-demo": "node --env-file=.env --no-warnings scripts/seed-demo.ts",
     "db:seed-districts": "node --env-file=.env --no-warnings scripts/seed-districts.ts"
   },
   "dependencies": {
@@ -28,13 +31,14 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
     "@types/leaflet": "^1.9.22",
-    "@types/node": "^20",
+    "@types/node": "^24.19.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }

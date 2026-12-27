@@ -1,6 +1,7 @@
 "use client";
 
 import L from "leaflet";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Marker, Popup, useMap, useMapEvents } from "react-leaflet";
 import type { MapObstacle } from "@/lib/obstacles";
@@ -126,6 +127,12 @@ export default function ObstacleMap({ obstacles, focusId }: Props) {
                     </p>
                     <p>Bir kullanıcı tarafından, {formatDate(obstacle.createdAt)} tarihinde bildirildi.</p>
                   </div>
+                  <Link
+                    href={`/engel/${obstacle.id}`}
+                    className="flex min-h-11 items-center justify-center rounded-full bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                  >
+                    Ayrıntılar ve belediyeye bildir
+                  </Link>
                 </div>
               </article>
             </Popup>

@@ -4,7 +4,7 @@ export const DATA_CONTROLLER = "Mert Atmaca";
 export const CONTACT_EMAIL: string | null = null;
 
 // Change this when the meaning of the texts changes. Everyone is then asked again at their next report.
-export const PRIVACY_UPDATED_AT = "2026-12-26";
+export const PRIVACY_UPDATED_AT = "2026-12-27";
 
 export const PRIVACY_NOTICE_PATH = "/aydinlatma-metni";
 export const PRIVACY_POLICY_PATH = "/gizlilik";

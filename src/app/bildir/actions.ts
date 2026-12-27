@@ -1,18 +1,19 @@
 "use server";
 
 import { eq } from "drizzle-orm";
-import { headers } from "next/headers";
+import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
 import { obstacles, users } from "@/db/schema";
-import { auth } from "@/lib/auth";
-import { confirmStillThere, type ConfirmResult } from "@/lib/confirmations";
+import { answerObstacle, type AnswerResult } from "@/lib/confirmations";
+import { fillAddress } from "@/lib/geocode";
 import { MAX_NOTE_LENGTH, MAX_REPORTS_PER_HOUR, temporaryExpiresAt } from "@/lib/obstacle-rules";
 import { OBSTACLE_TYPE_CODES, OBSTACLE_TYPES } from "@/lib/obstacle-types";
 import { countReportsInLastHour, type DuplicateObstacle, findDistrictId, findDuplicates } from "@/lib/obstacles";
 import { PHOTO_REQUIRED, photoProblem } from "@/lib/photo-rules";
 import { PhotoError, savePhoto } from "@/lib/photos";
 import { isPrivacyAccepted } from "@/lib/privacy";
+import { getCurrentUser } from "@/lib/session";
 
 const LOCATION_ERROR = "Konum alınamadı. Pini haritada engelin yerine taşıyın.";
 const SIGN_IN_ERROR = "Engel bildirmek için giriş yapmalısınız.";
@@ -54,20 +55,15 @@ type ErrorState = { status: "error"; message: string };
 
 export type CheckState = ErrorState | { status: "clear" } | { status: "duplicates"; duplicates: DuplicateObstacle[] };
 export type ReportState = ErrorState | { status: "success"; id: string };
-export type ConfirmState = { status: ConfirmResult | "signed_out" };
+export type ConfirmState = { status: AnswerResult | "signed_out" };
 
 function failure(message: string): ErrorState {
   return { status: "error", message };
 }
 
-async function currentUser() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  return session?.user ?? null;
-}
-
 // Everything that can be decided without the photo. Both steps below run it.
 async function checkPlace(formData: FormData) {
-  const user = await currentUser();
+  const user = await getCurrentUser();
   if (!user) return failure(SIGN_IN_ERROR);
 
   const parsed = placeSchema.safeParse({
@@ -140,15 +136,17 @@ export async function reportObstacle(formData: FormData): Promise<ReportState> {
     })
     .returning({ id: obstacles.id });
 
+  // The user does not wait for the address
+  after(() => fillAddress(created.id));
   return { status: "success", id: created.id };
 }
 
-export async function confirmObstacle(obstacleId: string): Promise<ConfirmState> {
-  const user = await currentUser();
+export async function submitAnswer(obstacleId: string, stillThere: boolean): Promise<ConfirmState> {
+  const user = await getCurrentUser();
   if (!user) return { status: "signed_out" };
 
-  const parsed = z.uuid().safeParse(obstacleId);
+  const parsed = z.object({ obstacleId: z.uuid(), stillThere: z.boolean() }).safeParse({ obstacleId, stillThere });
   if (!parsed.success) return { status: "not_on_map" };
 
-  return { status: await confirmStillThere(parsed.data, user.id) };
+  return { status: await answerObstacle(parsed.data.obstacleId, user.id, parsed.data.stillThere) };
 }

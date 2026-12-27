@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { formatDate } from "@/lib/format-date";
 import { OBSTACLE_TYPES } from "@/lib/obstacle-types";
 import type { DuplicateObstacle } from "@/lib/obstacles";
-import { confirmObstacle, type ConfirmState } from "./actions";
+import { type ConfirmState, submitAnswer } from "./actions";
 
 const buttonClass =
   "inline-flex min-h-12 w-full items-center justify-center rounded-full px-5 text-base font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60";
@@ -51,7 +51,7 @@ export function DuplicateDialog({ duplicates, sending, onReportNew, onCancel, on
   function handleConfirm(obstacle: DuplicateObstacle) {
     setError(null);
     startTransition(async () => {
-      const { status } = await confirmObstacle(obstacle.id).catch(() => ({ status: "failed" as const }));
+      const { status } = await submitAnswer(obstacle.id, true).catch(() => ({ status: "failed" as const }));
       if (status === "confirmed" || status === "already_answered") {
         onAnswered();
         setAnswered({ obstacle, isNewAnswer: status === "confirmed" });
